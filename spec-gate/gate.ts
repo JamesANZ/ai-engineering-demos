@@ -17,44 +17,57 @@
  * Every check and outcome is appended to feedback-log.jsonl in the current directory.
  */
 import { appendFileSync, existsSync, readFileSync } from "node:fs";
+import { z } from "zod";
 
 const LOG_FILE = "feedback-log.jsonl";
 
 /**
- * @notice A task spec as read from JSON. Fields may be missing; that is what the schema check is for.
+ * @notice Text field. A missing value and a value of the wrong type get different messages.
  */
-interface TaskSpec {
-  id?: unknown;
-  goal?: unknown;
-  context?: unknown;
-  inputs?: unknown;
-  constraints?: unknown;
-  outOfScope?: unknown;
-  acceptanceCriteria?: unknown;
+function requiredText(field: string, min: number): z.ZodString {
+  return z
+    .string({
+      error: (issue) =>
+        issue.input === undefined
+          ? `missing "${field}"`
+          : `"${field}" must be text`,
+    })
+    .min(min, `"${field}" is too short (min ${min} chars)`);
 }
 
-interface FieldRule {
-  type: "string" | "array";
-  /** Minimum characters for text, or minimum items for a list. */
-  min: number;
+/**
+ * @notice List of strings. Item types are part of the same schema, so a list of numbers is a reject, not a crash.
+ */
+function requiredList(field: string, min: number): z.ZodArray<z.ZodString> {
+  return z
+    .array(
+      z.string({ error: `"${field}" must be a list of strings` }),
+      {
+        error: (issue) =>
+          issue.input === undefined
+            ? `missing "${field}"`
+            : `"${field}" must be a list`,
+      },
+    )
+    .min(min, `"${field}" needs at least ${min} item(s)`);
 }
 
 /**
  * @notice The form an agent spec must fill in.
- * @dev A missing or too-short field is a hard fail. The comments say why each field exists:
- *      goal is what "done" achieves, context is what the agent cannot guess, inputs say where
- *      the material lives, constraints are rules, outOfScope stops wandering, and acceptance
- *      criteria are the concrete checks. Criteria are the field that matters most, so they need two.
+ * @dev A missing, wrong-typed, or too-short field is a hard fail. goal is what "done"
+ *      achieves, context is what the agent cannot guess, inputs say where the material
+ *      lives, constraints are rules, outOfScope stops wandering, and acceptance criteria
+ *      are the concrete checks. Criteria are the field that matters most, so they need two.
  */
-const SCHEMA: Record<keyof TaskSpec, FieldRule> = {
-  id: { type: "string", min: 3 },
-  goal: { type: "string", min: 20 },
-  context: { type: "string", min: 30 },
-  inputs: { type: "array", min: 1 },
-  constraints: { type: "array", min: 1 },
-  outOfScope: { type: "array", min: 1 },
-  acceptanceCriteria: { type: "array", min: 2 },
-};
+const TaskSpecSchema = z.object({
+  id: requiredText("id", 3),
+  goal: requiredText("goal", 20),
+  context: requiredText("context", 30),
+  inputs: requiredList("inputs", 1),
+  constraints: requiredList("constraints", 1),
+  outOfScope: requiredList("outOfScope", 1),
+  acceptanceCriteria: requiredList("acceptanceCriteria", 2),
+});
 
 /**
  * @notice Words that sound like a requirement but cannot be checked.
@@ -72,109 +85,30 @@ const TESTABLE_WORDING =
 
 type CheckResult = "rejected-schema" | "sent-back" | "approved";
 
-interface CheckLog {
-  type: "check";
-  specId: string | undefined;
-  result: CheckResult;
-  issues: string[];
-  at: string;
-}
+const LogEntrySchema = z.discriminatedUnion("type", [
+  z.object({
+    type: z.literal("check"),
+    specId: z.string().optional(),
+    result: z.enum(["rejected-schema", "sent-back", "approved"]),
+    issues: z.array(z.string()),
+    at: z.string(),
+  }),
+  z.object({
+    type: z.literal("outcome"),
+    specId: z.string(),
+    outcome: z.enum(["success", "rework"]),
+    at: z.string(),
+  }),
+]);
 
-interface OutcomeLog {
-  type: "outcome";
-  specId: string;
-  outcome: "success" | "rework";
-  at: string;
-}
-
-type LogEntry = CheckLog | OutcomeLog;
-
-/**
- * @notice Layer 1. Confirm every required field is present, the right type, and long enough.
- * @param spec The parsed JSON. Extra fields are ignored. Missing ones are errors.
- * @return Human-readable errors. An empty list means the form is filled in.
- */
-function checkSchema(spec: TaskSpec): string[] {
-  const errors: string[] = [];
-
-  for (const [field, rule] of Object.entries(SCHEMA) as Array<
-    [keyof TaskSpec, FieldRule]
-  >) {
-    const value = spec[field];
-    if (value === undefined || value === null) {
-      errors.push(`missing "${field}"`);
-      continue;
-    }
-    if (rule.type === "array" && !Array.isArray(value)) {
-      errors.push(`"${field}" must be a list`);
-      continue;
-    }
-    if (rule.type === "string" && typeof value !== "string") {
-      errors.push(`"${field}" must be text`);
-      continue;
-    }
-    const length =
-      Array.isArray(value) || typeof value === "string" ? value.length : 0;
-    if (length < rule.min) {
-      errors.push(
-        rule.type === "array"
-          ? `"${field}" needs at least ${rule.min} item(s)`
-          : `"${field}" is too short (min ${rule.min} chars)`,
-      );
-    }
-  }
-
-  return errors;
-}
+type LogEntry = z.infer<typeof LogEntrySchema>;
+type CheckLog = Extract<LogEntry, { type: "check" }>;
+type OutcomeLog = Extract<LogEntry, { type: "outcome" }>;
 
 /**
  * @notice A spec that has already passed the schema, so the reviewer can read the fields as text and lists.
  */
-interface CompleteSpec {
-  id: string;
-  goal: string;
-  context: string;
-  inputs: string[];
-  constraints: string[];
-  outOfScope: string[];
-  acceptanceCriteria: string[];
-}
-
-/**
- * @notice Narrow a schema-valid spec to strings and string lists.
- * @dev The schema only checks type and length. This step refuses a list of numbers, which would
- *      otherwise crash the reviewer. Call it only after {@link checkSchema} returned no errors.
- */
-function asCompleteSpec(spec: TaskSpec): CompleteSpec {
-  const stringList = (value: unknown, field: string): string[] => {
-    if (
-      !Array.isArray(value) ||
-      value.some((item) => typeof item !== "string")
-    ) {
-      throw new Error(`"${field}" must be a list of strings.`);
-    }
-    return value;
-  };
-  if (
-    typeof spec.id !== "string" ||
-    typeof spec.goal !== "string" ||
-    typeof spec.context !== "string"
-  ) {
-    throw new Error("id, goal, and context must be text.");
-  }
-  return {
-    id: spec.id,
-    goal: spec.goal,
-    context: spec.context,
-    inputs: stringList(spec.inputs, "inputs"),
-    constraints: stringList(spec.constraints, "constraints"),
-    outOfScope: stringList(spec.outOfScope, "outOfScope"),
-    acceptanceCriteria: stringList(
-      spec.acceptanceCriteria,
-      "acceptanceCriteria",
-    ),
-  };
-}
+type CompleteSpec = z.infer<typeof TaskSpecSchema>;
 
 /**
  * @notice Layer 2, offline. Catch vague goals, uncheckable acceptance criteria, and inputs with no location.
@@ -283,11 +217,25 @@ async function llmReviewer(spec: CompleteSpec): Promise<string[]> {
  */
 function readLog(): LogEntry[] {
   if (!existsSync(LOG_FILE)) return [];
-  return readFileSync(LOG_FILE, "utf8")
-    .split("\n")
-    .map((line) => line.trim())
-    .filter(Boolean)
-    .map((line) => JSON.parse(line) as LogEntry);
+  const entries: LogEntry[] = [];
+  for (const line of readFileSync(LOG_FILE, "utf8").split("\n")) {
+    const trimmed = line.trim();
+    if (!trimmed) continue;
+    let parsed: unknown;
+    try {
+      parsed = JSON.parse(trimmed);
+    } catch {
+      console.error("Skipped a feedback-log line that is not JSON.");
+      continue;
+    }
+    const result = LogEntrySchema.safeParse(parsed);
+    if (!result.success) {
+      console.error("Skipped a feedback-log line with an unexpected shape.");
+      continue;
+    }
+    entries.push(result.data);
+  }
+  return entries;
 }
 
 /**
@@ -311,12 +259,25 @@ async function checkSpec(file: string | undefined): Promise<void> {
     process.exit(1);
   }
 
-  const spec = JSON.parse(readFileSync(file, "utf8")) as TaskSpec;
-  const specId = typeof spec.id === "string" ? spec.id : undefined;
+  let parsed: unknown;
+  try {
+    parsed = JSON.parse(readFileSync(file, "utf8"));
+  } catch {
+    console.error(`${file} is not valid JSON.`);
+    process.exit(1);
+  }
+  const specId =
+    typeof parsed === "object" &&
+    parsed !== null &&
+    "id" in parsed &&
+    typeof parsed.id === "string"
+      ? parsed.id
+      : undefined;
   console.log(`\nSpec: ${specId ?? "(no id)"}`);
 
-  const schemaErrors = checkSchema(spec);
-  if (schemaErrors.length > 0) {
+  const checked = TaskSpecSchema.safeParse(parsed);
+  if (!checked.success) {
+    const schemaErrors = checked.error.issues.map((issue) => issue.message);
     console.log("LAYER 1 SCHEMA: REJECTED");
     for (const error of schemaErrors) console.log(`  x ${error}`);
     log({
@@ -329,7 +290,7 @@ async function checkSpec(file: string | undefined): Promise<void> {
   }
   console.log("LAYER 1 SCHEMA: ok, all required fields present");
 
-  const complete = asCompleteSpec(spec);
+  const complete = checked.data;
   const useLlm = Boolean(process.env.ANTHROPIC_API_KEY);
   const issues = useLlm ? await llmReviewer(complete) : ruleReviewer(complete);
   const reviewerName = useLlm ? "LLM" : "rules";

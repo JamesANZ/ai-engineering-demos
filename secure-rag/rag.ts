@@ -9,12 +9,18 @@ import { canAccess } from "./acl.ts";
 import { documents } from "./data.ts";
 import type { Document, RetrievalResult, User } from "./types.ts";
 
+const STOP_WORDS = new Set(
+  "the a an of to and or for in on is are be by who what which it its this that with at".split(
+    " ",
+  ),
+);
+
 /**
- * @notice Words long enough to be worth matching. Drops "a", "of", "to", and similar crumbs.
+ * @notice Content words only. "the" is three letters and sits in every clause, so length alone lets it match everything.
  */
 function words(text: string): string[] {
   return (text.toLowerCase().match(/[a-z0-9]+/g) ?? []).filter(
-    (word) => word.length > 2,
+    (word) => word.length > 2 && !STOP_WORDS.has(word),
   );
 }
 

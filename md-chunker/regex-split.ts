@@ -12,6 +12,7 @@
  * at its sub-clauses, and each piece keeps the clause's opening line so it still makes sense alone.
  */
 import { readFileSync } from "node:fs";
+import { parseArgs } from "node:util";
 
 interface SubClause {
   /** The marker, including parentheses, such as "(a)". */
@@ -96,6 +97,9 @@ function splitIntoClauses(text: string): ClauseChunk[] {
       continue;
     }
     if (worded?.[1]) {
+      // A "Clause N" line is its own heading. Leaving the previous article in
+      // place would file notices under the repairs section.
+      section = line;
       current = {
         label: `Clause ${worded[1]}`,
         kind: "worded",
@@ -140,10 +144,25 @@ function capLength(clauses: ClauseChunk[], maxChars: number): ClauseChunk[] {
 }
 
 function main(): void {
-  const args = process.argv.slice(2);
-  const file = args.find((arg) => !arg.startsWith("--")) ?? "messy.txt";
-  const maxFlag = args.indexOf("--max");
-  const maxChars = maxFlag >= 0 ? Number(args[maxFlag + 1]) : 400;
+  let parsed: ReturnType<typeof parseArgs>;
+  try {
+    parsed = parseArgs({
+      args: process.argv.slice(2),
+      options: { max: { type: "string" } } as const,
+      allowPositionals: true,
+      strict: true,
+    });
+  } catch (error) {
+    const message = error instanceof Error ? error.message : String(error);
+    console.error(message);
+    console.error(
+      "Usage: node --experimental-strip-types regex-split.ts [file] [--max N]",
+    );
+    process.exit(1);
+  }
+  const file = parsed.positionals[0] ?? "messy.txt";
+  const maxRaw = parsed.values.max;
+  const maxChars = typeof maxRaw === "string" ? Number(maxRaw) : 400;
   if (!Number.isFinite(maxChars) || maxChars < 1) {
     console.error("--max needs a positive number of characters.");
     process.exit(1);

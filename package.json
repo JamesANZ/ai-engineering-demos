@@ -13,5 +13,12 @@
   "engines": {
     "node": ">=22.17"
   },
-  "license": "MIT"
+  "license": "MIT",
+  "dependencies": {
+    "@anthropic-ai/sandbox-runtime": "^0.0.83",
+    "zod": "^4.6.7"
+  },
+  "overrides": {
+    "zod": "^4.6.7"
+  }
 }

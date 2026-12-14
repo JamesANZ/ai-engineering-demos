@@ -7,7 +7,7 @@
  *
  *   echo '{"tool_input":{"command":"rm -rf src"}}' | node --experimental-strip-types .claude/hooks/guard-bash.ts
  */
-import { readFileSync } from "node:fs";
+import { readStdinJson } from "./stdin.ts";
 
 interface HookInput {
   tool_input?: { command?: string };
@@ -19,7 +19,7 @@ interface HookInput {
  *      for a library that only calculates dates.
  */
 const BLOCKED: Array<[RegExp, string]> = [
-  [/\brm\s+-\w*r/, "recursive deletes"],
+  [/\brm\s+(?:-\S*r\S*|--recursive)\b/, "recursive deletes"],
   [
     /\bgit\s+(push|reset\s+--hard|clean)/,
     "git history changes (the runner script owns git)",
@@ -29,8 +29,13 @@ const BLOCKED: Array<[RegExp, string]> = [
   [/\bsudo\b/, "sudo"],
 ];
 
-const input = JSON.parse(readFileSync(0, "utf8")) as HookInput;
-const command = input.tool_input?.command ?? "";
+function commandFrom(input: unknown): string {
+  if (typeof input !== "object" || input === null) return "";
+  const toolInput = (input as HookInput).tool_input;
+  return typeof toolInput?.command === "string" ? toolInput.command : "";
+}
+
+const command = commandFrom(readStdinJson());
 
 for (const [pattern, why] of BLOCKED) {
   if (pattern.test(command)) {

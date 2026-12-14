@@ -47,7 +47,8 @@ function questionsFromArgv(argv: string[]): string[] {
   return [
     "Who fixes the roof?",
     "What happens if I'm behind on payments?",
-    "How do I formally tell the landlord something?",
+    // Shares no content words with the notice clause, and still ranks it first.
+    "Where do I send a formal message?",
   ];
 }
 

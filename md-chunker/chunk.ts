@@ -13,6 +13,7 @@
  */
 import { readFileSync } from "node:fs";
 import { basename } from "node:path";
+import { parseArgs } from "node:util";
 
 interface FixedChunk {
   text: string;
@@ -149,9 +150,7 @@ function searchParents(
   children: ChildChunk[],
 ): void {
   const stopWords = new Set(
-    "the a an of to and or for in on is are be by who what which pays".split(
-      " ",
-    ),
+    "the a an of to and or for in on is are be by who what which".split(" "),
   );
   const words = (text: string): string[] =>
     (text.toLowerCase().match(/[a-z0-9]+/g) ?? []).filter(
@@ -236,20 +235,29 @@ function showStrategies(
 }
 
 function main(): void {
-  const args = process.argv.slice(2);
-  const file = args.find((arg) => !arg.startsWith("--"));
+  const usage =
+    'Usage: node --experimental-strip-types chunk.ts <file.md> [--query "text"]';
+  let parsed: ReturnType<typeof parseArgs>;
+  try {
+    parsed = parseArgs({
+      args: process.argv.slice(2),
+      options: { query: { type: "string" } } as const,
+      allowPositionals: true,
+      strict: true,
+    });
+  } catch (error) {
+    const message = error instanceof Error ? error.message : String(error);
+    console.error(message);
+    console.error(usage);
+    process.exit(1);
+  }
+  const file = parsed.positionals[0];
   if (!file) {
-    console.error(
-      'Usage: node --experimental-strip-types chunk.ts <file.md> [--query "text"]',
-    );
+    console.error(usage);
     process.exit(1);
   }
-  const queryFlag = args.indexOf("--query");
-  const query = queryFlag >= 0 ? args[queryFlag + 1] : undefined;
-  if (queryFlag >= 0 && !query) {
-    console.error("--query needs the text to search for.");
-    process.exit(1);
-  }
+  const query =
+    typeof parsed.values.query === "string" ? parsed.values.query : undefined;
 
   const text = readFileSync(file, "utf8");
   const sections = parseSections(text);

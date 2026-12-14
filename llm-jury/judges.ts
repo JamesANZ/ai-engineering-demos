@@ -45,15 +45,32 @@ function comparisonPrompt(
  * @return A probability in [0.01, 0.99].
  */
 function parseProbability(text: string): number {
-  const matches = [...text.matchAll(/"prob_a_better"\s*:\s*([0-9.]+)/g)];
-  const last = matches.at(-1);
-  if (!last?.[1]) {
+  const start = text.lastIndexOf("{");
+  const end = text.lastIndexOf("}");
+  if (start < 0 || end < start) {
     throw new Error(`Judge returned no probability: ${text.slice(0, 200)}`);
   }
-  const probability = Number(last[1]);
+  let parsed: unknown;
+  try {
+    parsed = JSON.parse(text.slice(start, end + 1));
+  } catch {
+    throw new Error(`Judge returned no probability: ${text.slice(0, 200)}`);
+  }
+  if (
+    typeof parsed !== "object" ||
+    parsed === null ||
+    !("prob_a_better" in parsed)
+  ) {
+    throw new Error(`Judge returned no probability: ${text.slice(0, 200)}`);
+  }
+  const probability = Number(
+    (parsed as { prob_a_better: unknown }).prob_a_better,
+  );
   if (Number.isNaN(probability)) {
     throw new Error(
-      `Judge returned a probability that is not a number: ${last[1]}`,
+      `Judge returned a probability that is not a number: ${String(
+        (parsed as { prob_a_better: unknown }).prob_a_better,
+      )}`,
     );
   }
   return Math.min(0.99, Math.max(0.01, probability));
@@ -224,37 +241,69 @@ export function judgesFromEnv(): Judge[] {
  * @dev They all see the same hidden quality numbers, but they disagree in useful ways:
  *      a sharp judge, a noisy judge, a judge who always prefers the first answer, and a random judge.
  *      The position-biased judge adds a constant boost to A, which is whichever text was shown first.
+ *      Noise is a hash of the judge and the two texts, so the same pair always gets the same wobble.
  * @param trueQuality Map from answer text to a hidden quality number. Missing texts count as 0.
  * @return The four mock judges, in a stable order.
  */
 export function mockJudges(trueQuality: Record<string, number>): Judge[] {
   const sigmoid = (z: number): number => 1 / (1 + Math.exp(-z));
-  const noise = (): number => Math.random() - 0.5;
   const clip = (probability: number): number =>
     Math.min(0.99, Math.max(0.01, probability));
 
+  /**
+   * @notice A unit interval from a hash, in [0, 1). Same key, same number, on every run.
+   */
+  const unit = (key: string): number => {
+    let hash = 2166136261;
+    for (const character of key) {
+      hash = Math.imul(hash ^ character.charCodeAt(0), 16777619);
+    }
+    return (hash >>> 0) / 4294967296;
+  };
+  const wobble = (key: string): number => unit(key) - 0.5;
+
   const makeJudge = (
     name: string,
-    decide: (qualityA: number, qualityB: number) => number,
+    decide: (
+      qualityA: number,
+      qualityB: number,
+      responseA: string,
+      responseB: string,
+    ) => number,
   ): Judge => ({
     name,
     async compare(_task, _rubric, responseA, responseB) {
       const qualityA = trueQuality[responseA] ?? 0;
       const qualityB = trueQuality[responseB] ?? 0;
-      return clip(decide(qualityA, qualityB));
+      return clip(decide(qualityA, qualityB, responseA, responseB));
     },
   });
 
+  const keyFor = (name: string, responseA: string, responseB: string): string =>
+    `${name}\0${responseA}\0${responseB}`;
+
   return [
-    makeJudge("mock:sharp", (qualityA, qualityB) =>
-      sigmoid(3 * (qualityA - qualityB) + 0.3 * noise()),
+    makeJudge(
+      "mock:sharp",
+      (qualityA, qualityB, responseA, responseB) =>
+        sigmoid(
+          3 * (qualityA - qualityB) +
+            0.3 * wobble(keyFor("sharp", responseA, responseB)),
+        ),
     ),
-    makeJudge("mock:okay", (qualityA, qualityB) =>
-      sigmoid(1 * (qualityA - qualityB) + 1.0 * noise()),
+    makeJudge(
+      "mock:okay",
+      (qualityA, qualityB, responseA, responseB) =>
+        sigmoid(
+          1 * (qualityA - qualityB) +
+            wobble(keyFor("okay", responseA, responseB)),
+        ),
     ),
     makeJudge("mock:position-biased", (qualityA, qualityB) =>
       sigmoid(0.8 * (qualityA - qualityB) + 1.5),
     ),
-    makeJudge("mock:random", () => Math.random()),
+    makeJudge("mock:random", (_qualityA, _qualityB, responseA, responseB) =>
+      unit(keyFor("random", responseA, responseB)),
+    ),
   ];
 }

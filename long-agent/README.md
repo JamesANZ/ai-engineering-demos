@@ -69,5 +69,5 @@ echo '{"tool_input":{"command":"rm -rf src"}}' | node --experimental-strip-types
 ## Limits (it's a learning skeleton)
 
 - The hooks, settings file and runner script were tested here, but a full run with Claude itself was not, since Claude Code wasn't available in the environment where this was built.
-- `guard-bash.ts` is a pattern list, so it's easy to get around. Real isolation comes from running all of this inside a sandbox (see `mini-sandbox` and Anthropic's `srt`).
+- `guard-bash.ts` is a pattern list, so it's easy to get around. Real isolation comes from running all of this inside a sandbox (see `mini-sandbox`, which uses Anthropic's sandbox-runtime).
 - Claude Code changes quickly. If a flag errors, check `claude --help` and the docs at code.claude.com.

@@ -1,6 +1,6 @@
 # spec-gate
 
-A learning demo of how to stop bad specs from reaching an agent in **agent-first process execution**. A person writes a task spec. The gate checks it before any agent runs. The results of each run then feed back to improve the gate. Everything lives in `gate.ts`. NatSpec above each layer says what that check is allowed to decide. Node 22.17+.
+A learning demo of how to stop bad specs from reaching an agent in **agent-first process execution**. A person writes a task spec. The gate checks it before any agent runs. The results of each run then feed back to improve the gate. The shape check is zod. The vague-wording rules and the feedback log live in `gate.ts`. NatSpec above each layer says what that check is allowed to decide. Node 22.17+. Run `npm install` from the repo root first.
 
 ## What it does, in plain English
 
@@ -20,7 +20,7 @@ Think of it as a bouncer with three jobs:
 | **Input**        | A JSON spec file (see `specs/`)                                         |
 | **Output**       | Approved / sent back with questions / rejected, printed to the terminal |
 | **State**        | Every check and outcome is appended to `feedback-log.jsonl`             |
-| **Dependencies** | None. Node 22.17+                                                       |
+| **Dependencies** | zod, installed with `npm install` at the repo root. Node 22.17+        |
 
 Required spec fields:
 

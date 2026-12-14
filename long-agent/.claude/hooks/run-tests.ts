@@ -4,23 +4,36 @@
  * @dev Exit 0 when the edit was not code, or when tests pass. Exit 2 sends the tail of the test output
  *      back to the agent. Claude Code treats exit 2 as "the tool failed, here is why".
  */
-import { readFileSync } from "node:fs";
 import { spawnSync } from "node:child_process";
+import { readStdinJson } from "./stdin.ts";
 
 interface HookInput {
   tool_input?: { file_path?: string };
 }
 
-const input = JSON.parse(readFileSync(0, "utf8")) as HookInput;
-const file = input.tool_input?.file_path ?? "";
+function fileFrom(input: unknown): string {
+  if (typeof input !== "object" || input === null) return "";
+  const toolInput = (input as HookInput).tool_input;
+  return typeof toolInput?.file_path === "string" ? toolInput.file_path : "";
+}
+
+const file = fileFrom(readStdinJson());
 
 // Markdown plans and notes are edited often. Only code edits are worth a test run.
 if (!/[\\/](src|test)[\\/].*\.(ts|js|mts|cts)$/.test(file)) {
   process.exit(0);
 }
 
+const projectDir = process.env.CLAUDE_PROJECT_DIR;
+if (!projectDir) {
+  console.error(
+    "CLAUDE_PROJECT_DIR is not set, so the test hook cannot find the project.",
+  );
+  process.exit(2);
+}
+
 const result = spawnSync("npm", ["test", "--silent"], {
-  cwd: process.env.CLAUDE_PROJECT_DIR,
+  cwd: projectDir,
   encoding: "utf8",
   timeout: 60_000,
 });

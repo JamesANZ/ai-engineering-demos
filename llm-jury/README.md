@@ -1,6 +1,6 @@
 # llm-jury
 
-A minimal LLM-as-a-judge jury in TypeScript, with no runtime dependencies. It is inspired by BT-sigma (arXiv 2602.16610). This is not the authors' code. Start with `jury.ts` (the loop), then `judges.ts` (who is asked), then `btsigma.ts` (how the verdicts become one ranking). NatSpec on each function separates the job (`@notice`) from the maths (`@dev`). Node 22.17+.
+A minimal LLM-as-a-judge jury in TypeScript. It is inspired by BT-sigma (arXiv 2602.16610). This is not the authors' code. Start with `jury.ts` (the loop), then `judges.ts` (who is asked), then `btsigma.ts` (how the verdicts become one ranking). The input file is checked with zod, installed from the repo root. NatSpec on each function separates the job (`@notice`) from the maths (`@dev`). Node 22.17+.
 
 - Every pair of candidates is judged by every judge **in both orders**, and the two verdicts are averaged to cancel position bias.
 - One Bradley-Terry model is fitted across all verdicts, with a **discriminator per judge**, so reliable judges count for more. No human labels are needed.

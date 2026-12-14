@@ -47,7 +47,7 @@ Two tools he named:
 
 These two came up as the conditions for letting an agent spend time and money.
 
-**Sandbox.** `mini-sandbox` is one config file: a folder the agent may touch, a list of websites, the secrets it may see, no shells, and a time and memory cap. A pretend agent then tries to read SSH keys, write outside its folder, and send data to an unknown site. Only the allowed attempts succeed. This is a teaching wall around a Node script. A real sandbox enforces the same rules in the operating system, so they hold for any program.
+**Sandbox.** `mini-sandbox` is one config file run by [Anthropic's sandbox-runtime](https://github.com/anthropics/sandbox-runtime). On Linux that is bubblewrap plus a filtering proxy: writes stay in the workspace, secret paths are hidden, and network calls stay on the domain list, including calls a shell starts. The runner adds the three limits the runtime does not cover: which environment variables are visible, a time cap, and a memory cap.
 
 **Long jobs.** `long-agent` is the skeleton for an overnight run. A plan file lists the milestones. A progress file is the handover notes. Hooks run the tests after each edit and refuse to let the agent stop while tests fail. A fresh session starts for each milestone, so the context window does not fill up with the whole history. It needs Claude Code, and that full loop has not been run in this environment.
 
@@ -59,7 +59,7 @@ Node 22.17 or newer. This runs the TypeScript directly. There is no compile step
 node --experimental-strip-types path/to/file.ts
 ```
 
-From the repo root, `npm install` then `npm run typecheck` checks the types. Only `hf-embed` needs its own `npm install`, because the model download is large. Commands in the table are run from inside that folder.
+From the repo root, `npm install` then `npm run typecheck` checks the types. Only `hf-embed` needs its own `npm install`, because the model download is large. The sandbox demo also needs `bubblewrap`, `socat`, and `ripgrep` on the machine (`apt-get install bubblewrap socat ripgrep` on Debian or Ubuntu). Commands in the table are run from inside that folder.
 
 | Folder         | Topic                                                            | Start with                                                       |
 | -------------- | ---------------------------------------------------------------- | ---------------------------------------------------------------- |
@@ -68,12 +68,6 @@ From the repo root, `npm install` then `npm run typecheck` checks the types. Onl
 | `hf-embed`     | RAG: local embeddings (all-MiniLM-L6-v2)                         | `npm install && node --experimental-strip-types embed.ts`        |
 | `secure-rag`   | RAG plus access control: ethical walls, audit log, access eval   | `node --experimental-strip-types demo.ts`                        |
 | `spec-gate`    | Agent-first: reject a bad spec before an agent runs              | `node --experimental-strip-types gate.ts check specs/vague.json` |
-| `mini-sandbox` | Sandbox: files, network, secrets, processes, time, memory        | `node --experimental-strip-types sandbox.ts agent-demo.ts`       |
+| `mini-sandbox` | Sandbox: OS filesystem and network, plus env, time, memory       | `node --experimental-strip-types sandbox.ts agent-demo.ts`       |
 | `long-agent`   | Long jobs: plan, progress file, hooks, one session per milestone | `./run-overnight.sh` (needs Claude Code)                         |
 | `specs/`       | Two example tickets an agent could execute                       | read in any editor                                               |
-
-## What has been run
-
-Checked in this environment: typecheck, the mock jury, the chunker and the index, the spec gate on the three sample specs, the secure-rag eval (pass) and the naive retrieval eval (fail, on purpose), the sandbox, the long-agent smoke test, and a live `hf-embed` query.
-
-Not run here: `llm-jury` and `spec-gate` with real API keys, `long-agent` with Claude Code itself, and any Paperclip or Multica deployment. Those gaps are left visible on purpose. The prototypes show the mechanism. They are not a production stack.

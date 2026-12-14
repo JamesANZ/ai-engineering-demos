@@ -1,29 +1,24 @@
 {
-  "_readme": "One file that says what the agent may touch. Everything not listed is denied.",
+  "_readme": "Filesystem and network are enforced by @anthropic-ai/sandbox-runtime. The runner adds env, time, and memory, which that runtime does not cover.",
 
   "filesystem": {
-    "_why": "The agent can read and write only its own workspace folder. No home folder, no ~/.ssh, no other projects.",
-    "allowRead": ["./workspace"],
+    "_why": "Writes are an allowlist. Reads stay open except for secret paths, which are hidden.",
+    "denyRead": ["./secrets", "~/.ssh", "~/.aws"],
     "allowWrite": ["./workspace"]
   },
 
   "network": {
-    "_why": "Egress allowlist: the agent can call the model API and nothing else. Blocks sending data to random sites.",
+    "_why": "Egress allowlist: the model API and nothing else.",
     "allowedDomains": ["api.anthropic.com"]
   },
 
   "env": {
-    "_why": "Only these environment variables are passed in. All other secrets on your machine stay invisible.",
+    "_why": "Only these variables are placed in the sandbox. Every other secret on the machine stays out.",
     "pass": ["ANTHROPIC_API_KEY"]
   },
 
-  "process": {
-    "_why": "Stops the agent from launching shells or other programs that would escape these rules.",
-    "allowChildProcess": false
-  },
-
   "limits": {
-    "_why": "Caps the blast radius in time and memory. Runaway agents get killed.",
+    "_why": "Caps the run. The sandbox runtime does not enforce either limit.",
     "timeoutSeconds": 20,
     "maxMemoryMB": 256
   }

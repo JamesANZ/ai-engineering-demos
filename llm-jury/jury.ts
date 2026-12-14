@@ -13,9 +13,25 @@
  * The Bradley-Terry fit then gives reliable judges more say. See btsigma.ts.
  */
 import { readFileSync, writeFileSync } from "node:fs";
+import { parseArgs } from "node:util";
+import { z } from "zod";
 import { averageBaseline, fitBTSigma } from "./btsigma.ts";
 import { judgesFromEnv, mockJudges } from "./judges.ts";
 import type { Candidate, Judge, JuryInput, PairObservation } from "./types.ts";
+
+const JuryInputSchema = z.object({
+  prompt: z.string(),
+  rubric: z.string(),
+  candidates: z
+    .array(
+      z.object({
+        id: z.string(),
+        text: z.string(),
+        mockQuality: z.number().optional(),
+      }),
+    )
+    .min(2),
+});
 
 interface CliOptions {
   file: string;
@@ -29,58 +45,59 @@ interface PairJob {
   judgeIndex: number;
 }
 
+const USAGE =
+  "Usage: node --experimental-strip-types jury.ts <input.json> [--mock] [--out results.json]";
+
 /**
- * @notice Read flags. The first argument that is not a flag is the input file.
+ * @notice Read flags. The input path is a positional argument, so it cannot be mistaken for `--out`.
  */
-function parseArgs(argv: string[]): CliOptions {
-  const file = argv.find((arg) => !arg.startsWith("--"));
+function readOptions(argv: string[]): CliOptions {
+  let parsed: ReturnType<typeof parseArgs>;
+  try {
+    parsed = parseArgs({
+      args: argv,
+      options: {
+        mock: { type: "boolean", default: false },
+        out: { type: "string" },
+      } as const,
+      allowPositionals: true,
+      strict: true,
+    });
+  } catch (error) {
+    const message = error instanceof Error ? error.message : String(error);
+    console.error(message);
+    console.error(USAGE);
+    process.exit(1);
+  }
+  const file = parsed.positionals[0];
   if (!file) {
-    console.error(
-      "Usage: node --experimental-strip-types jury.ts <input.json> [--mock] [--out results.json]",
-    );
+    console.error(USAGE);
     process.exit(1);
   }
-  const outFlag = argv.indexOf("--out");
-  const outFile = outFlag >= 0 ? (argv[outFlag + 1] ?? null) : null;
-  if (outFlag >= 0 && !outFile) {
-    console.error("--out needs a file path.");
-    process.exit(1);
-  }
-  return { file, mock: argv.includes("--mock"), outFile };
+  return {
+    file,
+    mock: parsed.values.mock === true,
+    outFile: typeof parsed.values.out === "string" ? parsed.values.out : null,
+  };
 }
 
 /**
  * @notice Check the JSON has a prompt, a rubric, and at least two candidates with text.
  */
 function readInput(file: string): JuryInput {
-  const parsed: unknown = JSON.parse(readFileSync(file, "utf8"));
-  if (typeof parsed !== "object" || parsed === null) {
-    throw new Error(`${file} must be a JSON object.`);
+  let parsed: unknown;
+  try {
+    parsed = JSON.parse(readFileSync(file, "utf8"));
+  } catch {
+    throw new Error(`${file} is not valid JSON.`);
   }
-  const record = parsed as Partial<JuryInput>;
-  if (
-    typeof record.prompt !== "string" ||
-    typeof record.rubric !== "string" ||
-    !Array.isArray(record.candidates)
-  ) {
-    throw new Error(`${file} needs "prompt", "rubric", and "candidates".`);
+  const result = JuryInputSchema.safeParse(parsed);
+  if (!result.success) {
+    throw new Error(
+      `${file} needs "prompt", "rubric", and at least 2 candidates with an id and text.`,
+    );
   }
-  if (record.candidates.length < 2) {
-    throw new Error("Need at least 2 candidates.");
-  }
-  for (const candidate of record.candidates) {
-    if (
-      typeof candidate?.id !== "string" ||
-      typeof candidate.text !== "string"
-    ) {
-      throw new Error("Each candidate needs an id and text.");
-    }
-  }
-  return {
-    prompt: record.prompt,
-    rubric: record.rubric,
-    candidates: record.candidates,
-  };
+  return result.data;
 }
 
 /**
@@ -213,7 +230,7 @@ function mockQualityByText(candidates: Candidate[]): Record<string, number> {
 }
 
 async function main(): Promise<void> {
-  const options = parseArgs(process.argv.slice(2));
+  const options = readOptions(process.argv.slice(2));
   const input = readInput(options.file);
   const judges = options.mock
     ? mockJudges(mockQualityByText(input.candidates))

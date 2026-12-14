@@ -6,16 +6,21 @@
  *      in this stop attempt (`stop_hook_active`), let it stop, so a stubborn failure cannot loop forever.
  *      run-overnight.sh sets SESSION_STARTED_MS to the session's start time in milliseconds.
  */
-import { readFileSync, statSync } from "node:fs";
+import { statSync } from "node:fs";
 import { spawnSync } from "node:child_process";
 import { join } from "node:path";
+import { readStdinJson } from "./stdin.ts";
 
 interface HookInput {
   stop_hook_active?: boolean;
 }
 
-const input = JSON.parse(readFileSync(0, "utf8")) as HookInput;
-if (input.stop_hook_active) process.exit(0);
+const input = readStdinJson();
+const stopHookActive =
+  typeof input === "object" &&
+  input !== null &&
+  (input as HookInput).stop_hook_active === true;
+if (stopHookActive) process.exit(0);
 
 const projectDir = process.env.CLAUDE_PROJECT_DIR;
 if (!projectDir) {
@@ -40,8 +45,13 @@ if (tests.status !== 0) {
 
 const sessionStart = Number(process.env.SESSION_STARTED_MS || 0);
 if (sessionStart > 0) {
-  const progressUpdatedAt = statSync(join(projectDir, "PROGRESS.md")).mtimeMs;
-  if (progressUpdatedAt < sessionStart) {
+  let progressUpdatedAt = 0;
+  try {
+    progressUpdatedAt = statSync(join(projectDir, "PROGRESS.md")).mtimeMs;
+  } catch {
+    problems.push("PROGRESS.md is missing. Add your entry before stopping.");
+  }
+  if (progressUpdatedAt > 0 && progressUpdatedAt < sessionStart) {
     problems.push(
       "PROGRESS.md hasn't been updated this session. Add your entry before stopping.",
     );
