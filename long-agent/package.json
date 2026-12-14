@@ -1,0 +1,13 @@
+{
+  "name": "deadline-calc",
+  "version": "0.0.1",
+  "description": "Made-up practice project for learning long-running agent setups",
+  "type": "module",
+  "scripts": {
+    "test": "node --experimental-strip-types --test \"test/**/*.test.ts\""
+  },
+  "engines": {
+    "node": ">=22.17"
+  },
+  "license": "MIT"
+}

@@ -1,0 +1,64 @@
+{
+  "$schema": "https://json.schemastore.org/claude-code-settings.json",
+  "permissions": {
+    "allow": [
+      "Read",
+      "Edit(./src/**)",
+      "Edit(./test/**)",
+      "Edit(./PLAN.md)",
+      "Edit(./PROGRESS.md)",
+      "Write(./src/**)",
+      "Write(./test/**)",
+      "Bash(npm test)",
+      "Bash(npm test *)",
+      "Bash(node --experimental-strip-types --test *)",
+      "Bash(node --experimental-strip-types src/cli.ts *)"
+    ],
+    "deny": [
+      "Read(./.env)",
+      "Read(./.env.*)",
+      "Edit(./.claude/**)",
+      "Edit(./CLAUDE.md)",
+      "Bash(git push *)",
+      "Bash(npm install *)",
+      "Bash(curl *)",
+      "Bash(rm -rf *)",
+      "WebFetch",
+      "WebSearch"
+    ]
+  },
+  "hooks": {
+    "PreToolUse": [
+      {
+        "matcher": "Bash",
+        "hooks": [
+          {
+            "type": "command",
+            "command": "node --experimental-strip-types \"$CLAUDE_PROJECT_DIR/.claude/hooks/guard-bash.ts\""
+          }
+        ]
+      }
+    ],
+    "PostToolUse": [
+      {
+        "matcher": "Edit|Write",
+        "hooks": [
+          {
+            "type": "command",
+            "command": "node --experimental-strip-types \"$CLAUDE_PROJECT_DIR/.claude/hooks/run-tests.ts\""
+          }
+        ]
+      }
+    ],
+    "Stop": [
+      {
+        "hooks": [
+          {
+            "type": "command",
+            "command": "node --experimental-strip-types \"$CLAUDE_PROJECT_DIR/.claude/hooks/check-before-stop.ts\""
+          }
+        ]
+      }
+    ]
+  }
+}
