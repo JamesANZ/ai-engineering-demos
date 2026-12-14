@@ -40,15 +40,12 @@ function requiredText(field: string, min: number): z.ZodString {
  */
 function requiredList(field: string, min: number): z.ZodArray<z.ZodString> {
   return z
-    .array(
-      z.string({ error: `"${field}" must be a list of strings` }),
-      {
-        error: (issue) =>
-          issue.input === undefined
-            ? `missing "${field}"`
-            : `"${field}" must be a list`,
-      },
-    )
+    .array(z.string({ error: `"${field}" must be a list of strings` }), {
+      error: (issue) =>
+        issue.input === undefined
+          ? `missing "${field}"`
+          : `"${field}" must be a list`,
+    })
     .min(min, `"${field}" needs at least ${min} item(s)`);
 }
 
@@ -273,7 +270,8 @@ async function checkSpec(file: string | undefined): Promise<void> {
     typeof parsed.id === "string"
       ? parsed.id
       : undefined;
-  console.log(`\nSpec: ${specId ?? "(no id)"}`);
+  console.log(`\nChecking ${file} before an agent would be allowed to run it.`);
+  console.log(`Spec: ${specId ?? "(no id)"}`);
 
   const checked = TaskSpecSchema.safeParse(parsed);
   if (!checked.success) {
@@ -328,7 +326,9 @@ function recordOutcome(
     process.exit(1);
   }
   log({ type: "outcome", specId, outcome });
-  console.log(`Recorded: ${specId} -> ${outcome}`);
+  console.log(
+    `Recording how the run went: ${specId} -> ${outcome}. Later, \`stats\` uses this to see whether approved specs still needed rework.`,
+  );
 }
 
 /**
@@ -347,6 +347,9 @@ function printStats(): void {
   const count = (result: CheckResult): number =>
     checks.filter((entry) => entry.result === result).length;
 
+  console.log(
+    "Feedback so far: which spec problems come up most, and which approved specs still needed rework.",
+  );
   console.log(
     `Checks: ${checks.length}  approved ${count("approved")}, sent back ${count("sent-back")}, rejected ${count("rejected-schema")}`,
   );

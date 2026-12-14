@@ -104,7 +104,7 @@ function rankClauses(
 
 async function main(): Promise<void> {
   console.log(
-    `Loading ${MODEL_ID}. The first run downloads it; later runs use the cache.`,
+    `Embedding lease clauses with ${MODEL_ID}, then ranking them against each question. The first run downloads the model; later runs use the cache.`,
   );
   const embedder = await pipeline("feature-extraction", MODEL_ID);
   const questions = questionsFromArgv(process.argv);

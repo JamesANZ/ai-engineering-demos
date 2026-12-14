@@ -113,7 +113,7 @@ function printPolicy(config: RunnerConfig): void {
  * @notice The command that runs inside the sandbox.
  * @dev The runtime keeps the parent environment, so `env -i` drops it and copies
  *      back only the proxy variables the runtime just set, plus the names in
- *      `env.pass`. Node ignores those proxy variables unless NODE_USE_ENV_PROXY=1.
+ *      `env.pass`. The agent reads HTTPS_PROXY itself. Node 22.17's fetch does not.
  */
 function agentCommand(config: RunnerConfig, scriptPath: string): string {
   const preserved = [
@@ -128,6 +128,8 @@ function agentCommand(config: RunnerConfig, scriptPath: string): string {
     "all_proxy",
     "NO_PROXY",
     "no_proxy",
+    "NODE_EXTRA_CA_CERTS",
+    "SSL_CERT_FILE",
   ];
   // "$$" is one "$" in this template, so the inner shell expands the proxy values.
   const keep = preserved.map((name) => `${name}="$${name}"`).join(" ");
@@ -141,10 +143,10 @@ function agentCommand(config: RunnerConfig, scriptPath: string): string {
     "env -i",
     keep,
     "SANDBOX=1",
-    "NODE_USE_ENV_PROXY=1",
     ...passed,
     "node",
     "--experimental-strip-types",
+    "--disable-warning=ExperimentalWarning",
     "--disable-warning=UNDICI-EHPA",
     `--max-old-space-size=${config.limits.maxMemoryMB}`,
     shellQuote(scriptPath),

@@ -187,6 +187,9 @@ async function build(file: string | undefined): Promise<void> {
     );
     process.exit(1);
   }
+  console.log(
+    `Building two indexes from ${file}: one vector per clause, and a word-to-clause table.`,
+  );
   const chunks = chunkDocument(readFileSync(file, "utf8"), file);
   if (chunks.length === 0) {
     throw new Error(`No numbered clauses found in ${file}.`);
@@ -322,7 +325,9 @@ async function search(query: string | undefined): Promise<void> {
     index.chunks.map((chunk) => [chunk.id, chunk]),
   );
 
-  console.log(`Query: "${query}"  (embedder: ${index.model})`);
+  console.log(
+    `Searching for "${query}" with ${index.model}. Dense search compares vectors. Keyword search uses the word index. Hybrid search merges those two lists by rank.`,
+  );
   show("DENSE (vector similarity):", dense, byId);
   show("KEYWORD (inverted index):", keyword, byId);
   show("HYBRID (rank fusion of both):", hybrid, byId);

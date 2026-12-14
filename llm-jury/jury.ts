@@ -239,27 +239,24 @@ async function main(): Promise<void> {
   const concurrency = Number(process.env.CONCURRENCY || 4);
 
   console.error(
-    `${input.candidates.length} candidates, ${judges.length} judges, ${jobs.length * 2} judge calls`,
+    options.mock
+      ? "Mock jury: the judges are fake, so this shows the ranking maths without API keys."
+      : "Live jury: each judge is a model that has an API key in the environment.",
+  );
+  console.error(
+    `${input.candidates.length} answers, ${judges.length} judges. Every pair is shown twice, with the answers swapped, so a judge who always picks the first box loses influence.`,
   );
 
-  let finished = 0;
   const observations = (
-    await runPool(jobs, concurrency, async (job) => {
-      const observation = await judgePair(
-        job,
-        judges,
-        input.candidates,
-        input.prompt,
-        input.rubric,
-      );
-      finished += 1;
-      process.stderr.write(`\r${finished}/${jobs.length} pairs judged`);
-      return observation;
-    })
+    await runPool(jobs, concurrency, async (job) =>
+      judgePair(job, judges, input.candidates, input.prompt, input.rubric),
+    )
   ).filter(
     (observation): observation is PairObservation => observation !== null,
   );
-  console.error("");
+  console.error(
+    `Judged ${observations.length} of ${jobs.length} pairs. Fitting one ranking from those verdicts.`,
+  );
 
   if (observations.length === 0) {
     throw new Error("Every judge call failed, so there is nothing to rank.");

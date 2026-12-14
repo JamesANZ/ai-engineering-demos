@@ -283,21 +283,17 @@ export function mockJudges(trueQuality: Record<string, number>): Judge[] {
     `${name}\0${responseA}\0${responseB}`;
 
   return [
-    makeJudge(
-      "mock:sharp",
-      (qualityA, qualityB, responseA, responseB) =>
-        sigmoid(
-          3 * (qualityA - qualityB) +
-            0.3 * wobble(keyFor("sharp", responseA, responseB)),
-        ),
+    makeJudge("mock:sharp", (qualityA, qualityB, responseA, responseB) =>
+      sigmoid(
+        3 * (qualityA - qualityB) +
+          0.3 * wobble(keyFor("sharp", responseA, responseB)),
+      ),
     ),
-    makeJudge(
-      "mock:okay",
-      (qualityA, qualityB, responseA, responseB) =>
-        sigmoid(
-          1 * (qualityA - qualityB) +
-            wobble(keyFor("okay", responseA, responseB)),
-        ),
+    makeJudge("mock:okay", (qualityA, qualityB, responseA, responseB) =>
+      sigmoid(
+        1 * (qualityA - qualityB) +
+          wobble(keyFor("okay", responseA, responseB)),
+      ),
     ),
     makeJudge("mock:position-biased", (qualityA, qualityB) =>
       sigmoid(0.8 * (qualityA - qualityB) + 1.5),

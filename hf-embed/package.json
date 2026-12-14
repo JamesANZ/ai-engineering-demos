@@ -4,7 +4,7 @@
   "description": "Local sentence embeddings with all-MiniLM-L6-v2, then nearest-clause search.",
   "main": "embed.ts",
   "scripts": {
-    "start": "node --experimental-strip-types embed.ts"
+    "start": "node --experimental-strip-types --disable-warning=ExperimentalWarning embed.ts"
   },
   "keywords": [],
   "author": "",

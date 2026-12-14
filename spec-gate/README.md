@@ -20,7 +20,7 @@ Think of it as a bouncer with three jobs:
 | **Input**        | A JSON spec file (see `specs/`)                                         |
 | **Output**       | Approved / sent back with questions / rejected, printed to the terminal |
 | **State**        | Every check and outcome is appended to `feedback-log.jsonl`             |
-| **Dependencies** | zod, installed with `npm install` at the repo root. Node 22.17+        |
+| **Dependencies** | zod, installed with `npm install` at the repo root. Node 22.17+         |
 
 Required spec fields:
 

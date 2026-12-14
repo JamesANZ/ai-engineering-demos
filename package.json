@@ -4,7 +4,15 @@
   "type": "module",
   "description": "Small TypeScript learning prototypes from a Lead AI Engineer interview.",
   "scripts": {
-    "typecheck": "tsc --noEmit"
+    "typecheck": "tsc --noEmit",
+    "demos": "bash scripts/run-demos.sh",
+    "jury": "bash scripts/run-demos.sh jury",
+    "chunker": "bash scripts/run-demos.sh chunker",
+    "embed": "bash scripts/run-demos.sh embed",
+    "secure-rag": "bash scripts/run-demos.sh secure-rag",
+    "spec-gate": "bash scripts/run-demos.sh spec-gate",
+    "sandbox": "bash scripts/run-demos.sh sandbox",
+    "long-agent": "bash scripts/run-demos.sh long-agent"
   },
   "devDependencies": {
     "@types/node": "^22.15.0",

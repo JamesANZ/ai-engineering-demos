@@ -168,6 +168,9 @@ function main(): void {
     process.exit(1);
   }
 
+  console.log(
+    `Splitting ${file} on clause numbers and "Clause N" labels. A clause longer than ${maxChars} characters is cut at its sub-clauses, and each piece keeps the opening line.`,
+  );
   const restored = restoreLineBreaks(readFileSync(file, "utf8"));
   const clauses = splitIntoClauses(restored);
   const chunks = capLength(clauses, maxChars);

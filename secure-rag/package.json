@@ -4,8 +4,8 @@
   "description": "Learning demo: permission-aware retrieval with ethical walls, inherited permissions, audit log and access-control evals",
   "type": "module",
   "scripts": {
-    "demo": "node --experimental-strip-types demo.ts",
-    "test": "node --experimental-strip-types eval.ts"
+    "demo": "node --experimental-strip-types --disable-warning=ExperimentalWarning demo.ts",
+    "test": "node --experimental-strip-types --disable-warning=ExperimentalWarning eval.ts"
   },
   "engines": {
     "node": ">=22.17"

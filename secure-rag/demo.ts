@@ -60,6 +60,9 @@ function show(label: string, retrieval: RetrievalResult): void {
 }
 
 console.log(
+  "Same questions, asked as four different people. Naive search puts every matching document in the prompt. Secure search drops anything that person cannot already open.\n",
+);
+console.log(
   "1. Retrieval: naive (search everything, then ask the model to behave) vs secure (filter first)\n",
 );
 

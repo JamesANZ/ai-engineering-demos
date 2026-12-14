@@ -11,6 +11,14 @@ MAX_TURNS=${MAX_TURNS:-40}           # per session: limits agentic turns
 BUDGET_USD=${BUDGET_USD:-3}          # per session: stops once estimated spend hits this
 MODEL=${MODEL:-sonnet}
 
+echo "Overnight loop: one fresh Claude session per unchecked milestone in PLAN.md."
+echo "Up to $MAX_SESSIONS sessions. Each one uses model '$MODEL', at most $MAX_TURNS turns, and about \$$BUDGET_USD."
+echo "After each session, this folder is committed so a bad step can be rolled back."
+if ! command -v claude >/dev/null 2>&1; then
+  echo "claude is not on PATH. Install Claude Code, log in, then run this again."
+  exit 1
+fi
+
 for i in $(seq 1 "$MAX_SESSIONS"); do
   if ! grep -q '^- \[ \]' PLAN.md; then
     echo "All milestones done after $((i-1)) session(s)."; exit 0

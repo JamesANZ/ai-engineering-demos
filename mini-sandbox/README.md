@@ -17,12 +17,12 @@ A sandbox doesn't cut the agent off from everything. It **limits the blast radiu
 
 Each section is the policy for one run.
 
-| Section      | What it controls                                      | Demo setting                          |
-| ------------ | ----------------------------------------------------- | ------------------------------------- |
+| Section      | What it controls                                      | Demo setting                                              |
+| ------------ | ----------------------------------------------------- | --------------------------------------------------------- |
 | `filesystem` | Where it may write, and which secret paths are hidden | Write `./workspace`. Hide `./secrets`, `~/.ssh`, `~/.aws` |
-| `network`    | Which websites it can call (egress allowlist)         | Only `api.anthropic.com`              |
-| `env`        | Which environment variables it can see                | Only `ANTHROPIC_API_KEY`              |
-| `limits`     | Time and memory caps                                  | 20 seconds, 256 MB                    |
+| `network`    | Which websites it can call (egress allowlist)         | Only `api.anthropic.com`                                  |
+| `env`        | Which environment variables it can see                | Only `ANTHROPIC_API_KEY`                                  |
+| `limits`     | Time and memory caps                                  | 20 seconds, 256 MB                                        |
 
 Reads of ordinary files stay available. That is how the runtime works: name the secret paths, rather than trying to list every system file the process needs in order to start.
 
@@ -38,17 +38,17 @@ Run `cd workspace && node --experimental-strip-types ../agent-demo.ts` to see th
 
 ## How each rule is enforced
 
-| Rule     | Mechanism                                                                                          |
-| -------- | -------------------------------------------------------------------------------------------------- |
-| Files    | `@anthropic-ai/sandbox-runtime` (bubblewrap). Writes are allowlisted. Listed secret paths are hidden |
-| Network  | The same runtime's filtering proxy. `NODE_USE_ENV_PROXY=1` makes Node's `fetch` use that proxy     |
-| Secrets  | The child starts without the parent environment. Only names in `env.pass` are copied in            |
-| Time     | The runner kills the process group when the timer runs out                                         |
-| Memory   | `--max-old-space-size`                                                                              |
-| Audit    | Each run is appended to `audit-log.jsonl`                                                          |
+| Rule    | Mechanism                                                                                                                |
+| ------- | ------------------------------------------------------------------------------------------------------------------------ |
+| Files   | `@anthropic-ai/sandbox-runtime` (bubblewrap). Writes are allowlisted. Listed secret paths are hidden                     |
+| Network | The same runtime's filtering proxy. The demo opens that proxy itself, because Node 22.17's `fetch` ignores `HTTPS_PROXY` |
+| Secrets | The child starts without the parent environment. Only names in `env.pass` are copied in                                  |
+| Time    | The runner kills the process group when the timer runs out                                                               |
+| Memory  | `--max-old-space-size`                                                                                                   |
+| Audit   | Each run is appended to `audit-log.jsonl`                                                                                |
 
 ## Limits
 
 - The heap cap is V8's old-space limit, so a native allocation can still grow past it.
-- `fetch` reaches the proxy only because the runner sets `NODE_USE_ENV_PROXY`. Without that, Node ignores the proxy variables and the call fails closed (DNS), which is still not an open network.
-- On macOS the same runtime uses Seatbelt. On Windows it uses a different backend. This demo is the Linux path.
+- The network lines go through the proxy URL the runtime sets (`HTTPS_PROXY`). Node 22.17's `fetch` ignores that variable, so `agent-demo.ts` opens the proxy itself. Without the proxy variables the call goes direct, and the operating system still blocks it.
+- On macOS the runtime uses Seatbelt, which is already installed. On Linux it uses bubblewrap, so that machine also needs `bubblewrap`, `socat`, and `ripgrep`. On Windows it uses a different backend.

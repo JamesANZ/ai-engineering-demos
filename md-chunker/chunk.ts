@@ -264,10 +264,17 @@ function main(): void {
   const docName = basename(file);
 
   if (!query) {
+    console.log(
+      `Cutting ${docName} three ways, so you can see what each cut does to a clause.`,
+    );
     showStrategies(text, sections, docName);
     return;
   }
 
+  console.log(`Searching the small clauses in ${docName} for: ${query}`);
+  console.log(
+    "A hit is one clause. The section printed after it is what a model would receive.",
+  );
   const { parents, children } = parentChild(sections, docName);
   searchParents(query, parents, children);
 }

@@ -56,10 +56,17 @@ These two came up as the conditions for letting an agent spend time and money.
 Node 22.17 or newer. This runs the TypeScript directly. There is no compile step.
 
 ```bash
-node --experimental-strip-types path/to/file.ts
+npm install
+npm run demos
 ```
 
-From the repo root, `npm install` then `npm run typecheck` checks the types. Only `hf-embed` needs its own `npm install`, because the model download is large. The sandbox demo also needs `bubblewrap`, `socat`, and `ripgrep` on the machine (`apt-get install bubblewrap socat ripgrep` on Debian or Ubuntu). Commands in the table are run from inside that folder.
+`npm run demos` runs every folder below except the overnight Claude loop, and prints which command is running and what you should see. One folder at a time: `npm run jury`, `npm run chunker`, `npm run embed`, `npm run secure-rag`, `npm run spec-gate`, `npm run sandbox`, `npm run long-agent`. `npm run typecheck` checks the types.
+
+Only `hf-embed` needs its own `npm install`, because the model download is large. The sandbox demo also needs `bubblewrap`, `socat`, and `ripgrep` on Linux (`apt-get install bubblewrap socat ripgrep` on Debian or Ubuntu). On macOS the same runtime uses Seatbelt, which is already on the machine. Commands in the table are run from inside that folder. You can also run a file directly:
+
+```bash
+node --experimental-strip-types path/to/file.ts
+```
 
 | Folder         | Topic                                                            | Start with                                                       |
 | -------------- | ---------------------------------------------------------------- | ---------------------------------------------------------------- |
