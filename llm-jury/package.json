@@ -1,0 +1,17 @@
+{
+  "name": "llm-jury",
+  "version": "0.1.0",
+  "description": "Minimal LLM-as-a-judge jury with Bradley-Terry aggregation and per-judge reliability weights (BT-sigma style)",
+  "type": "module",
+  "bin": {
+    "llm-jury": "./jury.ts"
+  },
+  "scripts": {
+    "demo": "node --experimental-strip-types jury.ts example.json --mock",
+    "start": "node --experimental-strip-types jury.ts example.json"
+  },
+  "engines": {
+    "node": ">=22.17"
+  },
+  "license": "MIT"
+}

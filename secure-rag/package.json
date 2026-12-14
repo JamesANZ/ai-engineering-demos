@@ -1,0 +1,14 @@
+{
+  "name": "secure-rag",
+  "version": "0.1.0",
+  "description": "Learning demo: permission-aware retrieval with ethical walls, inherited permissions, audit log and access-control evals",
+  "type": "module",
+  "scripts": {
+    "demo": "node --experimental-strip-types demo.ts",
+    "test": "node --experimental-strip-types eval.ts"
+  },
+  "engines": {
+    "node": ">=22.17"
+  },
+  "license": "MIT"
+}

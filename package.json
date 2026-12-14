@@ -1,0 +1,17 @@
+{
+  "name": "ai-engineering-notes",
+  "private": true,
+  "type": "module",
+  "description": "Small TypeScript learning prototypes from a Lead AI Engineer interview.",
+  "scripts": {
+    "typecheck": "tsc --noEmit"
+  },
+  "devDependencies": {
+    "@types/node": "^22.15.0",
+    "typescript": "^5.8.3"
+  },
+  "engines": {
+    "node": ">=22.17"
+  },
+  "license": "MIT"
+}

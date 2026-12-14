@@ -1,0 +1,13 @@
+{
+  "id": "LEASE-043",
+  "goal": "Review the lease properly and summarise the important parts for the client.",
+  "context": "Client asked about their lease. Need something quick before the call.",
+  "inputs": ["the lease"],
+  "constraints": ["Keep it short"],
+  "outOfScope": ["Anything unrelated"],
+  "acceptanceCriteria": [
+    "Summary is good and accurate",
+    "Client-friendly tone",
+    "Covers the key issues etc"
+  ]
+}

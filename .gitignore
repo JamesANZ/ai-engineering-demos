@@ -1,0 +1,11 @@
+node_modules/
+.idea/
+*.tsbuildinfo
+
+# Generated when you run the demos
+**/audit-log.jsonl
+**/feedback-log.jsonl
+md-chunker/index.json
+llm-jury/results.json
+mini-sandbox/workspace/*
+!mini-sandbox/workspace/.gitkeep

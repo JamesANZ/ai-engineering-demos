@@ -1,0 +1,18 @@
+{
+  "id": "LEASE-042",
+  "goal": "Produce a one-page summary of the tenant's repair obligations in the Example Street lease, so the partner can advise the client before Friday's call.",
+  "context": "The client is the tenant. They want to know what they must fix at their own cost and what they can push back to the landlord. The lease was signed in 2024 and has not been amended.",
+  "inputs": ["dms://matters/2024-118/lease-example-street.pdf"],
+  "constraints": [
+    "Cite the clause number for every obligation",
+    "Plain English suitable for a non-lawyer client",
+    "Do not contact the client or the landlord"
+  ],
+  "outOfScope": ["Rent review clauses", "Advice on whether to renegotiate"],
+  "acceptanceCriteria": [
+    "Lists every tenant repair obligation in the lease, each with its clause number",
+    "Lists the landlord's repair obligations separately",
+    "Summary is at most 400 words",
+    "Contains no statute or case that is not cited in the lease itself"
+  ]
+}

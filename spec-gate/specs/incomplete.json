@@ -1,0 +1,6 @@
+{
+  "id": "LEASE-044",
+  "goal": "Summarise the lease.",
+  "inputs": ["dms://matters/2024-118/lease.pdf"],
+  "acceptanceCriteria": ["Done"]
+}

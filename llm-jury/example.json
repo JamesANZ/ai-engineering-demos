@@ -1,0 +1,26 @@
+{
+  "prompt": "Summarise the key obligations of the tenant under a standard commercial lease clause requiring the tenant to keep the premises in good repair.",
+  "rubric": "Score on: (1) legal accuracy, (2) completeness of the obligations covered, (3) clarity for a non-lawyer client. Penalise invented case law or statutes. Do not reward length for its own sake.",
+  "candidates": [
+    {
+      "id": "detailed",
+      "mockQuality": 2.0,
+      "text": "The tenant must keep the premises in good repair throughout the term, which usually covers fixing damage and wear that goes beyond fair wear and tear, keeping fixtures working, and handing the premises back in that condition at lease end. The standard is judged by the age, character and locality of the building. If the tenant fails to do so, the landlord can typically claim damages or, where the lease allows, enter, do the work and recover the cost."
+    },
+    {
+      "id": "short-correct",
+      "mockQuality": 1.0,
+      "text": "The tenant has to keep the premises in good repair during the lease and return them in that state, allowing for fair wear and tear. If not, the landlord can claim the repair costs."
+    },
+    {
+      "id": "vague",
+      "mockQuality": 0.0,
+      "text": "The tenant should look after the property and fix things that break."
+    },
+    {
+      "id": "wrong",
+      "mockQuality": -1.5,
+      "text": "Under the Commercial Repairs Act 1998, the landlord is solely responsible for all repairs and the tenant has no obligations."
+    }
+  ]
+}
