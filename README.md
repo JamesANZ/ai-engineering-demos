@@ -1,30 +1,79 @@
 # AI engineering notes
 
-Small learning prototypes from a Lead AI Engineer interview. One folder per topic. The code is written to be read: modules and functions use NatSpec comments.
+Small learning prototypes from a Lead AI Engineer interview at a law firm. The interviewer said the hard problems are no longer "can the model write the code". They are: can you tell whether the result is good, can you see what several agents are doing, can you find the right document in a huge pile, and can an agent finish a whole task from a clear spec. Agents also need a sandbox, and some jobs need to run for hours.
 
-- `@notice` says what the function is for, in plain English.
-- `@dev` says how it works, and where the teaching version falls short of a real system.
-- `@param` and `@return` name the inputs and outputs.
+Each folder below is one of those ideas, small enough to read in one sitting. Comments in the code use NatSpec: `@notice` says what a function is for, `@dev` says how it works and where the teaching version falls short, `@param` and `@return` name the inputs and outputs.
 
-Run them with Node 22.17 or newer. Type stripping erases the types and runs the file. There is no compile step.
+## 1. Evals: how do you know the answer is any good?
+
+**The problem.** Once an agent can work for hours, you need a way to score what came back before you trust it. Public model benchmarks are a useful pattern. The same pattern, pointed at your own documents and questions, is the benchmark that matters for a firm.
+
+**In this repo.** `llm-jury` asks several judges to compare answers in pairs, shows every pair twice with the order swapped, then fits one ranking. A judge who simply prefers the first box gets less influence. A judge whose verdicts line up with the others counts for more.
+
+**What still needs a human.** The jury agrees with itself. If most judges share a bias, the ranking inherits it. A few human-marked answers are how you notice that. The offline demo uses fake judges, so you can see the maths without API keys.
+
+## 2. Several agents at once: who is doing what?
+
+**The problem.** One person can now have many agents in flight. The work gets lost when each agent lives in its own chat. The interviewer uses task boards, where agents pick up tickets, comment as they go, and hand the result back for review.
+
+Two tools he named:
+
+- [Paperclip](https://paperclip.ing/) models a company. Each agent has a role, one manager, and a budget. A goal becomes a tree of tasks. You can see who owns each task, what it cost, and where it is stuck. [Docs](https://docs.paperclip.ing/guides/welcome/key-concepts/).
+- [Multica](https://multica.ai/) is a shared board for people and agents. You assign an issue the way you would assign it to a colleague. A [squad](https://multica.ai/docs/squads) has a leader who routes the work. A person approves before it ships. [Repo](https://github.com/multica-ai/multica).
+
+**In this repo.** There is no Paperclip or Multica setup here. The neighbouring prototype is `long-agent`: one agent, one job, many short sessions. That is the "leave it running for hours" problem, which is different from a team of agents sharing a board. The useful habit is the same in both: the task, the plan, and the progress live in files, so a fresh session can continue without the old chat.
+
+## 3. RAG: how do you find the right page in a wall of documents?
+
+**The problem.** A law firm has more documents than one repository. Retrieval has to cut them into pieces, index those pieces, and search in a way you can measure. The interesting choices are where you cut, whether you search by meaning or by keyword, and how you tell that one index is better than another on your own questions.
+
+**In this repo.**
+
+1. `md-chunker` cuts a sample lease three ways, then builds a tiny index and runs meaning search, keyword search, and a merge of the two.
+2. `hf-embed` does the meaning step with a real local model. "Who fixes the roof?" lands on the landlord's structural-repair clause, even though the question and the clause share few words.
+3. `secure-rag` is the legal constraint on top of retrieval. Two clients are on opposite sides of one dispute. The search runs as the person asking. Text they could not already open never enters the prompt. An eval fails if it does.
+
+**What a firm system adds.** Permissions synced from the document store, filters inside the vector database, and a test set of real questions with known good clauses. The keyword scorer here is a stand-in, so you can see where the access check happens.
+
+## 4. Agent-first work: the person writes the spec, the agent does the task
+
+**The problem.** Every time a person steps into the middle of a task, the context they were holding gets dropped. The shift is: write a ticket that says what done looks like, let an agent run it from start to finish, and have a person check the result.
+
+**In this repo.** `spec-gate` is the bouncer in front of that agent. A spec needs a goal, context, inputs, constraints, out-of-scope items, and concrete acceptance checks. Missing fields are rejected. Vague lines like "make it good" are sent back with a question. After a run you record success or rework, so you can see whether the checks were strict enough.
+
+`specs/` holds two real tickets in that shape, for a product called Team Cheat Sheet: a self-test that generates questions from a skill card, and a gap finder that asks the author what the card is missing. They are the kind of spec you would hand an agent. No agent runs them here.
+
+## Sandboxes and long jobs
+
+These two came up as the conditions for letting an agent spend time and money.
+
+**Sandbox.** `mini-sandbox` is one config file: a folder the agent may touch, a list of websites, the secrets it may see, no shells, and a time and memory cap. A pretend agent then tries to read SSH keys, write outside its folder, and send data to an unknown site. Only the allowed attempts succeed. This is a teaching wall around a Node script. A real sandbox enforces the same rules in the operating system, so they hold for any program.
+
+**Long jobs.** `long-agent` is the skeleton for an overnight run. A plan file lists the milestones. A progress file is the handover notes. Hooks run the tests after each edit and refuse to let the agent stop while tests fail. A fresh session starts for each milestone, so the context window does not fill up with the whole history. It needs Claude Code, and that full loop has not been run in this environment.
+
+## Run them
+
+Node 22.17 or newer. This runs the TypeScript directly. There is no compile step.
 
 ```bash
 node --experimental-strip-types path/to/file.ts
 ```
 
-`npm install` at the repo root, then `npm run typecheck`, checks the types without running anything. Only `hf-embed` needs its own `npm install`, because it downloads a local embedding model.
+From the repo root, `npm install` then `npm run typecheck` checks the types. Only `hf-embed` needs its own `npm install`, because the model download is large. Commands in the table are run from inside that folder.
 
-| Folder         | Topic                                                                                                | Start with                                                       |
-| -------------- | ---------------------------------------------------------------------------------------------------- | ---------------------------------------------------------------- |
-| `llm-jury`     | Evals: an LLM-as-a-judge jury with a reliability weight per judge (BT-sigma style)                   | `node --experimental-strip-types jury.ts example.json --mock`    |
-| `md-chunker`   | RAG: chunking, regex clause splitting, embeddings, dense/keyword/hybrid search                       | `node --experimental-strip-types chunk.ts contract.md`           |
-| `hf-embed`     | RAG: free local embeddings from Hugging Face (all-MiniLM-L6-v2)                                      | `npm install && node --experimental-strip-types embed.ts`        |
-| `spec-gate`    | Agent-first execution: schema check, reviewer check, and a feedback loop for task specs              | `node --experimental-strip-types gate.ts check specs/vague.json` |
-| `mini-sandbox` | Sandboxing: one config controls files, network, secrets, processes, and limits                       | `node --experimental-strip-types sandbox.ts agent-demo.ts`       |
-| `long-agent`   | Long-running agents: Claude Code skeleton with a plan, progress file, hooks, and an overnight runner | `./run-overnight.sh` (needs Claude Code)                         |
-| `secure-rag`   | Access control: permission-aware retrieval, ethical walls, an audit log, and access-control evals    | `node --experimental-strip-types demo.ts`                        |
-| `specs/`       | Team Cheat Sheet feature specs: Skill Card Self-Test, and Gap Finder + Living Cards                  | read in any editor                                               |
+| Folder         | Topic                                                            | Start with                                                       |
+| -------------- | ---------------------------------------------------------------- | ---------------------------------------------------------------- |
+| `llm-jury`     | Evals: a jury of judges, with a reliability weight per judge     | `node --experimental-strip-types jury.ts example.json --mock`    |
+| `md-chunker`   | RAG: chunking, indexing, dense / keyword / hybrid search         | `node --experimental-strip-types chunk.ts contract.md`           |
+| `hf-embed`     | RAG: local embeddings (all-MiniLM-L6-v2)                         | `npm install && node --experimental-strip-types embed.ts`        |
+| `secure-rag`   | RAG plus access control: ethical walls, audit log, access eval   | `node --experimental-strip-types demo.ts`                        |
+| `spec-gate`    | Agent-first: reject a bad spec before an agent runs              | `node --experimental-strip-types gate.ts check specs/vague.json` |
+| `mini-sandbox` | Sandbox: files, network, secrets, processes, time, memory        | `node --experimental-strip-types sandbox.ts agent-demo.ts`       |
+| `long-agent`   | Long jobs: plan, progress file, hooks, one session per milestone | `./run-overnight.sh` (needs Claude Code)                         |
+| `specs/`       | Two example tickets an agent could execute                       | read in any editor                                               |
 
-Commands above are run from inside that folder.
+## What has been run
 
-Checked here: typecheck, the mock jury, the chunker and index, the spec gate, the secure-rag eval (pass) and the naive eval (fail, on purpose), the sandbox, the long-agent smoke test, and a live `hf-embed` query ("Who fixes the roof?" lands on the landlord's structural-repair clause). Not run here: llm-jury and spec-gate with real API keys, and long-agent with Claude Code itself.
+Checked in this environment: typecheck, the mock jury, the chunker and the index, the spec gate on the three sample specs, the secure-rag eval (pass) and the naive retrieval eval (fail, on purpose), the sandbox, the long-agent smoke test, and a live `hf-embed` query.
+
+Not run here: `llm-jury` and `spec-gate` with real API keys, `long-agent` with Claude Code itself, and any Paperclip or Multica deployment. Those gaps are left visible on purpose. The prototypes show the mechanism. They are not a production stack.
