@@ -7,6 +7,7 @@
  *
  *   echo '{"tool_input":{"command":"rm -rf src"}}' | node --experimental-strip-types .claude/hooks/guard-bash.ts
  */
+import { HOOK_EXIT } from "./hook-exit.ts";
 import { readStdinJson } from "./stdin.ts";
 
 interface HookInput {
@@ -42,8 +43,8 @@ for (const [pattern, why] of BLOCKED) {
     console.error(
       `Blocked by guard-bash hook: ${why} are not allowed in this repo. Command: ${command}`,
     );
-    process.exit(2);
+    process.exit(HOOK_EXIT.block);
   }
 }
 
-process.exit(0);
+process.exit(HOOK_EXIT.allow);

@@ -10,12 +10,13 @@
  * Three layers, in order:
  *   1. Schema. Are the required fields present and the right shape? A miss is a hard reject.
  *   2. Reviewer. Are the filled-in fields actually checkable? Offline rules by default.
- *      Set ANTHROPIC_API_KEY to ask Claude instead.
+ *      An ANTHROPIC_API_KEY in the repo root .env asks Claude instead.
  *   3. Feedback. After a run, record success or rework. `stats` shows which warnings keep appearing,
  *      and which approved specs still needed rework.
  *
  * Every check and outcome is appended to feedback-log.jsonl in the current directory.
  */
+import "../load-env.ts";
 import { appendFileSync, existsSync, readFileSync } from "node:fs";
 import { z } from "zod";
 
@@ -80,20 +81,53 @@ const VAGUE_WORDING =
 const TESTABLE_WORDING =
   /\b(\d+|must|every|all|none|no |exactly|at least|at most|within|returns?|contains?|lists?|matches|equals|cites?)\b/i;
 
-type CheckResult = "rejected-schema" | "sent-back" | "approved";
+/**
+ * @notice What a check can decide. The log schema is built from these values.
+ */
+const CHECK_RESULT = {
+  rejectedSchema: "rejected-schema",
+  sentBack: "sent-back",
+  approved: "approved",
+} as const;
+
+const CHECK_RESULTS = [
+  CHECK_RESULT.rejectedSchema,
+  CHECK_RESULT.sentBack,
+  CHECK_RESULT.approved,
+] as const;
+
+type CheckResult = (typeof CHECK_RESULTS)[number];
+
+/**
+ * @notice How an approved run finished. Only legal after {@link CHECK_RESULT.approved}.
+ */
+const RUN_OUTCOME = {
+  success: "success",
+  rework: "rework",
+} as const;
+
+const RUN_OUTCOMES = [RUN_OUTCOME.success, RUN_OUTCOME.rework] as const;
+
+type RunOutcome = (typeof RUN_OUTCOMES)[number];
+
+const COMMAND = {
+  check: "check",
+  outcome: "outcome",
+  stats: "stats",
+} as const;
 
 const LogEntrySchema = z.discriminatedUnion("type", [
   z.object({
     type: z.literal("check"),
     specId: z.string().optional(),
-    result: z.enum(["rejected-schema", "sent-back", "approved"]),
+    result: z.enum(CHECK_RESULTS),
     issues: z.array(z.string()),
     at: z.string(),
   }),
   z.object({
     type: z.literal("outcome"),
     specId: z.string(),
-    outcome: z.enum(["success", "rework"]),
+    outcome: z.enum(RUN_OUTCOMES),
     at: z.string(),
   }),
 ]);
@@ -150,9 +184,13 @@ function ruleReviewer(spec: CompleteSpec): string[] {
   return issues;
 }
 
-interface AnthropicReply {
-  content?: Array<{ text?: string }>;
-}
+const AnthropicReplySchema = z.object({
+  content: z.array(z.object({ text: z.string().optional() })).optional(),
+});
+
+const ReviewSchema = z.object({
+  issues: z.array(z.string()),
+});
 
 /**
  * @notice Layer 2, with a model. Ask Claude to judge the spec against a rubric and return questions.
@@ -187,7 +225,7 @@ async function llmReviewer(spec: CompleteSpec): Promise<string[]> {
     );
   }
 
-  const reply = (await response.json()) as AnthropicReply;
+  const reply = AnthropicReplySchema.parse(await response.json());
   const text = (reply.content ?? []).map((block) => block.text ?? "").join("");
   const start = text.indexOf("{");
   const end = text.lastIndexOf("}");
@@ -195,18 +233,17 @@ async function llmReviewer(spec: CompleteSpec): Promise<string[]> {
     throw new Error("Reviewer did not return JSON.");
   }
 
-  const parsed: unknown = JSON.parse(text.slice(start, end + 1));
-  if (typeof parsed !== "object" || parsed === null || !("issues" in parsed)) {
-    throw new Error('Reviewer JSON needs an "issues" list.');
+  let body: unknown;
+  try {
+    body = JSON.parse(text.slice(start, end + 1));
+  } catch {
+    throw new Error("Reviewer did not return JSON.");
   }
-  const issues = (parsed as { issues: unknown }).issues;
-  if (
-    !Array.isArray(issues) ||
-    issues.some((issue) => typeof issue !== "string")
-  ) {
-    throw new Error("Reviewer issues must be a list of strings.");
+  const reviewed = ReviewSchema.safeParse(body);
+  if (!reviewed.success) {
+    throw new Error('Reviewer JSON needs an "issues" list of strings.');
   }
-  return issues;
+  return reviewed.data.issues;
 }
 
 /**
@@ -233,6 +270,44 @@ function readLog(): LogEntry[] {
     entries.push(result.data);
   }
   return entries;
+}
+
+/**
+ * @notice Where one spec stands right now, read from the log.
+ * @dev The log is a list of events. This is the only place that turns those events into a status.
+ *      The latest check wins. A run outcome counts only when it was recorded after the approval
+ *      that is still the latest check. An older rework does not stay "current" after a later success.
+ */
+type SpecStatus =
+  | { phase: "unchecked" }
+  | {
+      phase: typeof CHECK_RESULT.rejectedSchema | typeof CHECK_RESULT.sentBack;
+      issues: string[];
+    }
+  | { phase: typeof CHECK_RESULT.approved; run: RunOutcome | null };
+
+function statusOf(specId: string, entries: LogEntry[]): SpecStatus {
+  const checks = entries.filter(
+    (entry): entry is CheckLog =>
+      entry.type === "check" && entry.specId === specId,
+  );
+  const latest = checks[checks.length - 1];
+  if (!latest) return { phase: "unchecked" };
+  if (latest.result !== CHECK_RESULT.approved) {
+    return { phase: latest.result, issues: latest.issues };
+  }
+  const outcomes = entries.filter(
+    (entry): entry is OutcomeLog =>
+      entry.type === "outcome" &&
+      entry.specId === specId &&
+      entry.at >= latest.at,
+  );
+  const latestOutcome = outcomes[outcomes.length - 1];
+  return { phase: CHECK_RESULT.approved, run: latestOutcome?.outcome ?? null };
+}
+
+function isRunOutcome(value: string): value is RunOutcome {
+  return (RUN_OUTCOMES as readonly string[]).includes(value);
 }
 
 /**
@@ -281,7 +356,7 @@ async function checkSpec(file: string | undefined): Promise<void> {
     log({
       type: "check",
       specId,
-      result: "rejected-schema",
+      result: CHECK_RESULT.rejectedSchema,
       issues: schemaErrors,
     });
     process.exit(1);
@@ -296,7 +371,7 @@ async function checkSpec(file: string | undefined): Promise<void> {
   if (issues.length > 0) {
     console.log(`LAYER 2 REVIEWER (${reviewerName}): SENT BACK with questions`);
     for (const question of issues) console.log(`  ? ${question}`);
-    log({ type: "check", specId, result: "sent-back", issues });
+    log({ type: "check", specId, result: CHECK_RESULT.sentBack, issues });
     process.exit(1);
   }
 
@@ -309,7 +384,7 @@ async function checkSpec(file: string | undefined): Promise<void> {
   console.log(
     `Afterwards record the result:  node --experimental-strip-types gate.ts outcome ${specId} success   (or rework)`,
   );
-  log({ type: "check", specId, result: "approved", issues: [] });
+  log({ type: "check", specId, result: CHECK_RESULT.approved, issues: [] });
 }
 
 /**
@@ -319,9 +394,16 @@ function recordOutcome(
   specId: string | undefined,
   outcome: string | undefined,
 ): void {
-  if (!specId || (outcome !== "success" && outcome !== "rework")) {
+  if (!specId || !outcome || !isRunOutcome(outcome)) {
     console.error(
       "Usage: node --experimental-strip-types gate.ts outcome <specId> success|rework",
+    );
+    process.exit(1);
+  }
+  const status = statusOf(specId, readLog());
+  if (status.phase !== CHECK_RESULT.approved) {
+    console.error(
+      `${specId} is ${status.phase}. Record an outcome only after a check approves the spec.`,
     );
     process.exit(1);
   }
@@ -347,11 +429,21 @@ function printStats(): void {
   const count = (result: CheckResult): number =>
     checks.filter((entry) => entry.result === result).length;
 
+  const specIds = new Set<string>();
+  for (const entry of entries) {
+    if (entry.type === "check" && entry.specId) specIds.add(entry.specId);
+    if (entry.type === "outcome") specIds.add(entry.specId);
+  }
+  const current = [...specIds].map((id) => ({
+    id,
+    status: statusOf(id, entries),
+  }));
+
   console.log(
     "Feedback so far: which spec problems come up most, and which approved specs still needed rework.",
   );
   console.log(
-    `Checks: ${checks.length}  approved ${count("approved")}, sent back ${count("sent-back")}, rejected ${count("rejected-schema")}`,
+    `Checks: ${checks.length}  approved ${count(CHECK_RESULT.approved)}, sent back ${count(CHECK_RESULT.sentBack)}, rejected ${count(CHECK_RESULT.rejectedSchema)}`,
   );
 
   const tally: Record<string, number> = {};
@@ -367,9 +459,13 @@ function printStats(): void {
   if (ranked.length === 0) console.log("  (none recorded yet)");
   for (const [key, times] of ranked) console.log(`  ${times}x ${key}`);
 
-  const rework = outcomes
-    .filter((entry) => entry.outcome === "rework")
-    .map((entry) => entry.specId);
+  const rework = current
+    .filter(
+      (item) =>
+        item.status.phase === CHECK_RESULT.approved &&
+        item.status.run === RUN_OUTCOME.rework,
+    )
+    .map((item) => item.id);
   console.log(
     `\nRuns: ${outcomes.length}, rework needed on: ${rework.join(", ") || "none"}`,
   );
@@ -380,11 +476,11 @@ function printStats(): void {
 
 const [command, firstArg, secondArg] = process.argv.slice(2);
 
-if (command === "check") {
+if (command === COMMAND.check) {
   await checkSpec(firstArg);
-} else if (command === "outcome") {
+} else if (command === COMMAND.outcome) {
   recordOutcome(firstArg, secondArg);
-} else if (command === "stats") {
+} else if (command === COMMAND.stats) {
   printStats();
 } else {
   console.log(

@@ -10,6 +10,7 @@
  * `@anthropic-ai/sandbox-runtime` (bubblewrap and a filtering proxy on Linux).
  * The runner adds the env allowlist, the wall-clock cap, and the V8 heap cap.
  */
+import "../load-env.ts";
 import { appendFileSync, readFileSync } from "node:fs";
 import { spawn } from "node:child_process";
 import { dirname, isAbsolute, resolve } from "node:path";
@@ -17,6 +18,7 @@ import { fileURLToPath } from "node:url";
 import { parseArgs } from "node:util";
 import { SandboxManager } from "@anthropic-ai/sandbox-runtime";
 import { z } from "zod";
+import { SANDBOX_ACTIVE, SANDBOX_ENV } from "./marker.ts";
 
 const here = dirname(fileURLToPath(import.meta.url));
 
@@ -142,7 +144,7 @@ function agentCommand(config: RunnerConfig, scriptPath: string): string {
   return [
     "env -i",
     keep,
-    "SANDBOX=1",
+    `${SANDBOX_ENV}=${SANDBOX_ACTIVE}`,
     ...passed,
     "node",
     "--experimental-strip-types",

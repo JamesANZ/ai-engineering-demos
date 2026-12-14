@@ -40,7 +40,7 @@ node --experimental-strip-types rag-index.ts search "who fixes the roof"
 
 ## Limits (it's a concept demo)
 
-- The default embedding is a toy that matches spellings, not meaning. Set `OPENAI_API_KEY` for a real embedding model (not tested here), or see the `hf-embed` demo for a free local one.
+- The default embedding is a toy that matches spellings, not meaning. An `OPENAI_API_KEY` in the repo root `.env` switches the build and the search to a real embedding model. See `hf-embed` for a free local one. Rebuild the index when you switch.
 - Searching checks every vector one by one. Real vector databases use structures like HNSW to scale to millions.
 - The regexes cover common numbering styles only. Scanned or unusual documents need a layout parser or an LLM pass.
 - If you change the embedding model, rebuild the index, because vectors from different models can't be compared.

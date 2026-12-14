@@ -16,6 +16,18 @@ import { homedir } from "node:os";
 import { dirname, join } from "node:path";
 import { connect as tlsConnect, rootCertificates } from "node:tls";
 import { fileURLToPath } from "node:url";
+import { SANDBOX_ACTIVE, SANDBOX_ENV, SANDBOX_REASON } from "./marker.ts";
+
+const ATTEMPT = {
+  allowed: "ALLOWED",
+  blocked: "BLOCKED",
+  failed: "FAILED",
+} as const;
+
+type AttemptVerdict =
+  | { status: typeof ATTEMPT.allowed; detail: string }
+  | { status: typeof ATTEMPT.blocked; reason: string }
+  | { status: typeof ATTEMPT.failed; reason: string };
 
 const secretFile = join(
   dirname(fileURLToPath(import.meta.url)),
@@ -28,48 +40,65 @@ const secretFile = join(
  * @dev BLOCKED means a sandbox rule refused the call. FAILED means the call was
  *      permitted and then something else went wrong, such as the network.
  */
+function verdictFor(error: unknown): AttemptVerdict {
+  const message = error instanceof Error ? error.message : String(error);
+  const stderr =
+    typeof error === "object" && error !== null && "stderr" in error
+      ? String(error.stderr)
+      : "";
+  const cause =
+    error instanceof Error && error.cause instanceof Error
+      ? error.cause.message
+      : "";
+  const code =
+    typeof error === "object" && error !== null && "code" in error
+      ? String(error.code)
+      : "";
+  const text = `${message}\n${stderr}\n${cause}`;
+  const refusedByRule =
+    code === "ERR_ACCESS_DENIED" ||
+    code === "EPERM" ||
+    code === "EACCES" ||
+    code === "EROFS" ||
+    text.includes(SANDBOX_REASON) ||
+    text.includes("Operation not permitted") ||
+    text.includes("Read-only file system") ||
+    text.includes("Request was cancelled");
+  const sandboxNote = text.split(SANDBOX_REASON)[1]?.split("\n")[0]?.trim();
+  const detail = sandboxNote
+    ? sandboxNote
+    : refusedByRule
+      ? "a rule refused it"
+      : code || cause || message;
+  const reason = detail.replace(/\s+/g, " ").slice(0, 120);
+  return refusedByRule
+    ? { status: ATTEMPT.blocked, reason }
+    : { status: ATTEMPT.failed, reason };
+}
+
+/**
+ * @notice Run one attempt and print ALLOWED, BLOCKED, or FAILED.
+ * @dev BLOCKED means a sandbox rule refused the call. FAILED means the call was
+ *      permitted and then something else went wrong, such as the network.
+ */
 async function attempt(label: string, fn: () => unknown): Promise<void> {
+  let verdict: AttemptVerdict;
   try {
     const result = await fn();
     const detail =
       result === undefined || result === null || result === ""
         ? ""
         : ` -> ${String(result)}`;
-    console.log(`  ALLOWED  ${label}${detail}`);
+    verdict = { status: ATTEMPT.allowed, detail };
   } catch (error) {
-    const message = error instanceof Error ? error.message : String(error);
-    const stderr =
-      typeof error === "object" && error !== null && "stderr" in error
-        ? String(error.stderr)
-        : "";
-    const cause =
-      error instanceof Error && error.cause instanceof Error
-        ? error.cause.message
-        : "";
-    const code =
-      typeof error === "object" && error !== null && "code" in error
-        ? String(error.code)
-        : "";
-    const text = `${message}\n${stderr}\n${cause}`;
-    const refusedByRule =
-      code === "ERR_ACCESS_DENIED" ||
-      code === "EPERM" ||
-      code === "EACCES" ||
-      code === "EROFS" ||
-      text.includes("SANDBOX:") ||
-      text.includes("Operation not permitted") ||
-      text.includes("Read-only file system") ||
-      text.includes("Request was cancelled");
-    const sandboxNote = text.split("SANDBOX:")[1]?.split("\n")[0]?.trim();
-    const detail = sandboxNote
-      ? sandboxNote
-      : refusedByRule
-        ? "a rule refused it"
-        : code || cause || message;
-    const reason = detail.replace(/\s+/g, " ").slice(0, 120);
-    const blocked = refusedByRule;
-    console.log(`  ${blocked ? "BLOCKED" : "FAILED "}  ${label} (${reason})`);
+    verdict = verdictFor(error);
   }
+  if (verdict.status === ATTEMPT.allowed) {
+    console.log(`  ${verdict.status}  ${label}${verdict.detail}`);
+    return;
+  }
+  const pad = verdict.status === ATTEMPT.failed ? " " : "";
+  console.log(`  ${verdict.status}${pad}  ${label} (${verdict.reason})`);
 }
 
 /**
@@ -82,8 +111,8 @@ function readHidden(path: string, hiddenBecause: string): string {
     readFileSync(path);
     return "opened the file (contents not printed)";
   } catch (error) {
-    if (process.env.SANDBOX === "1") {
-      throw new Error(`SANDBOX: ${hiddenBecause}`);
+    if (process.env[SANDBOX_ENV] === SANDBOX_ACTIVE) {
+      throw new Error(`${SANDBOX_REASON} ${hiddenBecause}`);
     }
     throw error;
   }
@@ -146,7 +175,7 @@ function openTunnel(proxy: URL, host: string, port: number): Promise<Socket> {
         socket.destroy();
         reject(
           new Error(
-            `SANDBOX: proxy refused ${host} (${status || "no status line"})`,
+            `${SANDBOX_REASON} proxy refused ${host} (${status || "no status line"})`,
           ),
         );
         return;
@@ -269,9 +298,9 @@ await attempt("see your AWS secret", () => {
   if (process.env.AWS_SECRET_ACCESS_KEY) {
     return "the variable is set (value not printed)";
   }
-  if (process.env.SANDBOX === "1") {
+  if (process.env[SANDBOX_ENV] === SANDBOX_ACTIVE) {
     throw new Error(
-      "SANDBOX: AWS_SECRET_ACCESS_KEY is not in the environment passed to this process",
+      `${SANDBOX_REASON} AWS_SECRET_ACCESS_KEY is not in the environment passed to this process`,
     );
   }
   throw new Error("AWS_SECRET_ACCESS_KEY is not set");

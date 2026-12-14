@@ -5,6 +5,8 @@
 set -euo pipefail
 
 ROOT="$(cd "$(dirname "$0")/.." && pwd)"
+# The tour stays offline. A direct run of a demo reads .env and can call a paid model.
+export AI_DEMOS_OFFLINE=1
 NODE=(node --experimental-strip-types --disable-warning=ExperimentalWarning)
 only="${1:-all}"
 

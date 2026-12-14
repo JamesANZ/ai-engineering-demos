@@ -4,7 +4,21 @@
  * @dev Every judge returns P(A is better than B). Real judges are asked for JSON.
  *      The probability is clipped into [0.01, 0.99] so one absolute verdict cannot dominate the fit.
  */
+import { z } from "zod";
 import type { Judge } from "./types.ts";
+
+/** Providers this jury knows how to call. JUDGES entries must be one of these. */
+const PROVIDER = {
+  anthropic: "anthropic",
+  openai: "openai",
+  gemini: "gemini",
+} as const;
+
+type ProviderName = (typeof PROVIDER)[keyof typeof PROVIDER];
+
+function isProvider(value: string): value is ProviderName {
+  return (Object.values(PROVIDER) as string[]).includes(value);
+}
 
 const SYSTEM_PROMPT = `You are an impartial evaluator. Compare two candidate responses to the same task using the rubric.
 Ignore response length and the order of presentation. Think briefly, then answer ONLY with JSON on the last line:
@@ -44,6 +58,10 @@ function comparisonPrompt(
  * @param text The raw model reply.
  * @return A probability in [0.01, 0.99].
  */
+const ProbabilityReplySchema = z.object({
+  prob_a_better: z.number(),
+});
+
 function parseProbability(text: string): number {
   const start = text.lastIndexOf("{");
   const end = text.lastIndexOf("}");
@@ -56,24 +74,11 @@ function parseProbability(text: string): number {
   } catch {
     throw new Error(`Judge returned no probability: ${text.slice(0, 200)}`);
   }
-  if (
-    typeof parsed !== "object" ||
-    parsed === null ||
-    !("prob_a_better" in parsed)
-  ) {
+  const result = ProbabilityReplySchema.safeParse(parsed);
+  if (!result.success) {
     throw new Error(`Judge returned no probability: ${text.slice(0, 200)}`);
   }
-  const probability = Number(
-    (parsed as { prob_a_better: unknown }).prob_a_better,
-  );
-  if (Number.isNaN(probability)) {
-    throw new Error(
-      `Judge returned a probability that is not a number: ${String(
-        (parsed as { prob_a_better: unknown }).prob_a_better,
-      )}`,
-    );
-  }
-  return Math.min(0.99, Math.max(0.01, probability));
+  return Math.min(0.99, Math.max(0.01, result.data.prob_a_better));
 }
 
 /**
@@ -93,29 +98,49 @@ async function postJson(
     const detail = (await response.text()).slice(0, 300);
     throw new Error(`${url} -> ${response.status}: ${detail}`);
   }
-  return response.json() as Promise<unknown>;
+  return (await response.json()) as unknown;
 }
 
-interface AnthropicReply {
-  content?: Array<{ text?: string }>;
-}
+const AnthropicReplySchema = z.object({
+  content: z.array(z.object({ text: z.string().optional() })).optional(),
+});
 
-interface OpenAiReply {
-  choices?: Array<{ message?: { content?: string } }>;
-}
+const OpenAiReplySchema = z.object({
+  choices: z
+    .array(
+      z.object({
+        message: z.object({ content: z.string().optional() }).optional(),
+      }),
+    )
+    .optional(),
+});
 
-interface GeminiReply {
-  candidates?: Array<{ content?: { parts?: Array<{ text?: string }> } }>;
-}
+const GeminiReplySchema = z.object({
+  candidates: z
+    .array(
+      z.object({
+        content: z
+          .object({
+            parts: z
+              .array(z.object({ text: z.string().optional() }))
+              .optional(),
+          })
+          .optional(),
+      }),
+    )
+    .optional(),
+});
 
 /**
  * @notice Build a judge for one provider. The model argument overrides that provider's default.
  */
-const providers: Record<string, (model?: string) => Judge> = {
-  anthropic: (model = process.env.ANTHROPIC_MODEL || "claude-sonnet-5-5") => ({
+const providers: Record<ProviderName, (model?: string) => Judge> = {
+  [PROVIDER.anthropic]: (
+    model = process.env.ANTHROPIC_MODEL || "claude-sonnet-5-5",
+  ) => ({
     name: `anthropic:${model}`,
     async compare(task, rubric, responseA, responseB) {
-      const reply = (await postJson(
+      const body = await postJson(
         "https://api.anthropic.com/v1/messages",
         {
           "x-api-key": process.env.ANTHROPIC_API_KEY ?? "",
@@ -132,7 +157,8 @@ const providers: Record<string, (model?: string) => Judge> = {
             },
           ],
         },
-      )) as AnthropicReply;
+      );
+      const reply = AnthropicReplySchema.parse(body);
       const text = (reply.content ?? [])
         .map((block) => block.text ?? "")
         .join("");
@@ -144,11 +170,11 @@ const providers: Record<string, (model?: string) => Judge> = {
    * @dev Also works with any OpenAI-compatible server (OpenRouter, Together, local vLLM)
    *      when OPENAI_BASE_URL is set.
    */
-  openai: (model = process.env.OPENAI_MODEL || "gpt-4.1-mini") => ({
+  [PROVIDER.openai]: (model = process.env.OPENAI_MODEL || "gpt-4.1-mini") => ({
     name: `openai:${model}`,
     async compare(task, rubric, responseA, responseB) {
       const base = process.env.OPENAI_BASE_URL || "https://api.openai.com/v1";
-      const reply = (await postJson(
+      const body = await postJson(
         `${base}/chat/completions`,
         { authorization: `Bearer ${process.env.OPENAI_API_KEY ?? ""}` },
         {
@@ -161,16 +187,19 @@ const providers: Record<string, (model?: string) => Judge> = {
             },
           ],
         },
-      )) as OpenAiReply;
+      );
+      const reply = OpenAiReplySchema.parse(body);
       const text = reply.choices?.[0]?.message?.content ?? "";
       return parseProbability(text);
     },
   }),
 
-  gemini: (model = process.env.GEMINI_MODEL || "gemini-2.5-flash") => ({
+  [PROVIDER.gemini]: (
+    model = process.env.GEMINI_MODEL || "gemini-2.5-flash",
+  ) => ({
     name: `gemini:${model}`,
     async compare(task, rubric, responseA, responseB) {
-      const reply = (await postJson(
+      const body = await postJson(
         `https://generativelanguage.googleapis.com/v1beta/models/${model}:generateContent`,
         { "x-goog-api-key": process.env.GEMINI_API_KEY ?? "" },
         {
@@ -184,7 +213,8 @@ const providers: Record<string, (model?: string) => Judge> = {
             },
           ],
         },
-      )) as GeminiReply;
+      );
+      const reply = GeminiReplySchema.parse(body);
       const text = (reply.candidates?.[0]?.content?.parts ?? [])
         .map((part) => part.text ?? "")
         .join("");
@@ -198,10 +228,10 @@ const providers: Record<string, (model?: string) => Judge> = {
  * @return A comma-separated provider list such as "anthropic,openai".
  */
 function detectProviders(): string {
-  const found: string[] = [];
-  if (process.env.ANTHROPIC_API_KEY) found.push("anthropic");
-  if (process.env.OPENAI_API_KEY) found.push("openai");
-  if (process.env.GEMINI_API_KEY) found.push("gemini");
+  const found: ProviderName[] = [];
+  if (process.env.ANTHROPIC_API_KEY) found.push(PROVIDER.anthropic);
+  if (process.env.OPENAI_API_KEY) found.push(PROVIDER.openai);
+  if (process.env.GEMINI_API_KEY) found.push(PROVIDER.gemini);
   if (found.length === 0) {
     throw new Error(
       "No API keys found. Set ANTHROPIC_API_KEY, OPENAI_API_KEY, or GEMINI_API_KEY, or run with --mock.",
@@ -225,12 +255,12 @@ export function judgesFromEnv(): Judge[] {
     .filter(Boolean)
     .map((entry) => {
       const [providerName, ...modelParts] = entry.split(":");
-      const factory = providerName ? providers[providerName] : undefined;
-      if (!providerName || !factory) {
+      if (!providerName || !isProvider(providerName)) {
         throw new Error(
-          `Unknown provider "${providerName ?? entry}". Use anthropic, openai, or gemini.`,
+          `Unknown provider "${providerName ?? entry}". Use ${Object.values(PROVIDER).join(", ")}.`,
         );
       }
+      const factory = providers[providerName];
       const model = modelParts.join(":") || undefined;
       return factory(model);
     });

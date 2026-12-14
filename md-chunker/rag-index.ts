@@ -9,14 +9,16 @@
  * Embeddings turn text into a fixed list of numbers. Similar texts point a similar way.
  * The default embedder is a toy: it hashes spellings, so "repair" and "repairs" land near
  * each other, but it does not know that "roof" and "structure" are related.
- * Set OPENAI_API_KEY to use text-embedding-3-small instead. Rebuild after switching,
+ * An OPENAI_API_KEY in the repo root .env uses text-embedding-3-small instead. Rebuild after switching,
  * because vectors from different models cannot be compared.
  *
  * The file index.json holds both indexes:
  *   - dense: one vector per clause
  *   - keyword: a word pointing at the clause ids that contain it (an inverted index)
  */
+import "../load-env.ts";
 import { readFileSync, writeFileSync } from "node:fs";
+import { z } from "zod";
 
 /** How many slots the toy embedder uses. Real models choose their own length. */
 const TOY_DIMENSIONS = 256;
@@ -30,17 +32,27 @@ interface Chunk {
   text: string;
 }
 
-interface StoredChunk extends Chunk {
-  vector: number[];
-}
+const EMBEDDING_MODELS = [TOY_MODEL, OPENAI_MODEL] as const;
 
-interface SearchIndex {
-  /** Which embedder produced `vector`. Search refuses to run if the current embedder differs. */
-  model: string;
-  chunks: StoredChunk[];
-  /** Word -> clause ids. Built from the clause text with filler words removed. */
-  inverted: Record<string, string[]>;
-}
+const SearchIndexSchema = z.object({
+  model: z.enum(EMBEDDING_MODELS),
+  chunks: z.array(
+    z.object({
+      id: z.string(),
+      meta: z.object({ doc: z.string(), section: z.string() }),
+      text: z.string(),
+      vector: z.array(z.number()),
+    }),
+  ),
+  inverted: z.record(z.string(), z.array(z.string())),
+});
+
+type SearchIndex = z.infer<typeof SearchIndexSchema>;
+
+const INDEX_COMMAND = {
+  build: "build",
+  search: "search",
+} as const;
 
 interface RankedHit {
   id: string;
@@ -147,7 +159,7 @@ async function embedMany(texts: string[]): Promise<number[][]> {
   return texts.map(toyEmbed);
 }
 
-function currentModelName(): string {
+function currentModelName(): (typeof EMBEDDING_MODELS)[number] {
   return process.env.OPENAI_API_KEY ? OPENAI_MODEL : TOY_MODEL;
 }
 
@@ -288,7 +300,7 @@ function denseRank(queryVector: number[], index: SearchIndex): RankedHit[] {
 function show(
   title: string,
   hits: RankedHit[],
-  byId: Record<string, StoredChunk>,
+  byId: Record<string, SearchIndex["chunks"][number]>,
 ): void {
   console.log(`\n${title}`);
   if (hits.length === 0) {
@@ -308,7 +320,21 @@ async function search(query: string | undefined): Promise<void> {
     );
     process.exit(1);
   }
-  const index = JSON.parse(readFileSync("index.json", "utf8")) as SearchIndex;
+  let parsed: unknown;
+  try {
+    parsed = JSON.parse(readFileSync("index.json", "utf8"));
+  } catch {
+    throw new Error(
+      "index.json is missing or not valid JSON. Build the index first.",
+    );
+  }
+  const checked = SearchIndexSchema.safeParse(parsed);
+  if (!checked.success) {
+    throw new Error(
+      "index.json does not match the index this demo writes. Rebuild it.",
+    );
+  }
+  const index = checked.data;
   if (index.model !== currentModelName()) {
     throw new Error(
       `index.json was built with ${index.model}; rebuild with the same embedder.`,
@@ -334,9 +360,9 @@ async function search(query: string | undefined): Promise<void> {
 }
 
 const [command, argument] = process.argv.slice(2);
-if (command === "build") {
+if (command === INDEX_COMMAND.build) {
   await build(argument);
-} else if (command === "search") {
+} else if (command === INDEX_COMMAND.search) {
   await search(argument);
 } else {
   console.log(

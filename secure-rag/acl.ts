@@ -4,29 +4,37 @@
  * @dev Deny rules are checked first and always win. A role name is not enough:
  *      staffing, clearance, and ethical walls are all required.
  */
-import type { AccessDecision, DerivedOutput, Document, User } from "./types.ts";
+import {
+  ACCESS,
+  MATTERS,
+  type AccessDecision,
+  type DerivedOutput,
+  type Document,
+  type DocumentId,
+  type User,
+} from "./types.ts";
 
 /**
  * @notice Can this person open this document?
  * @dev Checks run in this order, and the first failure stops the rest:
  *      1. Ethical wall. If the document's matter is on the user's wall, refuse. This beats every allow.
- *      2. Staffing. Private matters are visible only to people staffed on them. "public" skips this check.
+ *      2. Staffing. Private matters are visible only to people staffed on them. Public guidance skips this check.
  *      3. Clearance. The user's clearance must be at least the document's clearance.
  * @param user The person asking. Their identity is the whole subject of the check.
  * @param doc The document, including the rules that travel with it.
  * @return `ok: true` only when every check passes. `why` names the rule for the audit log and the demo.
  */
 export function canAccess(user: User, doc: Document): AccessDecision {
-  if (user.walls.includes(doc.matter)) {
+  if (doc.matter !== MATTERS.public && user.walls.includes(doc.matter)) {
     return { ok: false, why: `ethical wall on ${doc.matter}` };
   }
-  if (doc.matter !== "public" && !user.matters.includes(doc.matter)) {
+  if (doc.matter !== MATTERS.public && !user.matters.includes(doc.matter)) {
     return { ok: false, why: `not staffed on ${doc.matter}` };
   }
   if (user.clearance < doc.clearance) {
     return { ok: false, why: `needs clearance ${doc.clearance}` };
   }
-  return { ok: true, why: "allowed" };
+  return { ok: true, why: ACCESS.allowed };
 }
 
 /**
@@ -42,7 +50,7 @@ export function canAccess(user: User, doc: Document): AccessDecision {
 export function canAccessDerived(
   user: User,
   derived: DerivedOutput,
-  docsById: Record<string, Document>,
+  docsById: Record<DocumentId, Document>,
 ): AccessDecision {
   for (const id of derived.sources) {
     const source = docsById[id];
@@ -57,5 +65,5 @@ export function canAccessDerived(
       return { ok: false, why: `source ${id}: ${decision.why}` };
     }
   }
-  return { ok: true, why: "allowed for all sources" };
+  return { ok: true, why: ACCESS.allowedAllSources };
 }

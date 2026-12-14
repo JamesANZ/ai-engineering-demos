@@ -17,6 +17,7 @@
  * are pulled together, and unrelated texts are pushed apart. all-MiniLM-L6-v2 is small and
  * general-purpose. A legal product would test larger or domain-tuned models on its own questions.
  */
+import "../load-env.ts";
 import { pipeline } from "@huggingface/transformers";
 
 /** One vector: 384 numbers for this model, after pooling. */

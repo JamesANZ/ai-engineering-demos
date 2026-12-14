@@ -23,8 +23,8 @@ interface SubClause {
 interface ClauseChunk {
   /** "2.1", "Clause 7", or "2.1(a)" after a long clause is split. */
   label: string;
-  /** Which pattern started this chunk: numbered, worded, or a split sub-clause of one of those. */
-  kind: string;
+  /** Which pattern started this chunk. A split sub-clause keeps its parent's kind. */
+  kind: ClauseKind;
   /** The heading in force when this clause started. */
   section: string;
   text: string;
@@ -40,6 +40,13 @@ interface ClauseChunk {
  *      `worded` covers "Clause 7." and "Clause 7:".
  *      `sub` covers "(a)" and "(iv)" at the start of a line. Those stay inside their parent clause.
  */
+const CLAUSE_KIND = {
+  numbered: "numbered",
+  worded: "worded",
+} as const;
+
+type ClauseKind = (typeof CLAUSE_KIND)[keyof typeof CLAUSE_KIND];
+
 const PATTERNS = {
   heading: /^(?:#{1,6}\s+.+|(?:ARTICLE|PART|SCHEDULE)\s+[0-9IVX]+\b.*)$/,
   numbered: /^(\d+(?:\.\d+)+)\s+/,
@@ -88,7 +95,7 @@ function splitIntoClauses(text: string): ClauseChunk[] {
     if (numbered?.[1]) {
       current = {
         label: numbered[1],
-        kind: "numbered",
+        kind: CLAUSE_KIND.numbered,
         section,
         text: line,
         subs: [],
@@ -102,7 +109,7 @@ function splitIntoClauses(text: string): ClauseChunk[] {
       section = line;
       current = {
         label: `Clause ${worded[1]}`,
-        kind: "worded",
+        kind: CLAUSE_KIND.worded,
         section,
         text: line,
         subs: [],

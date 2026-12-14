@@ -9,13 +9,9 @@
  * Secure retrieval removes that text before ranking. A saved summary inherits every source's rules.
  */
 import { canAccessDerived } from "./acl.ts";
-import { documents, users } from "./data.ts";
+import { documentsById, users } from "./data.ts";
 import { naiveRetrieve, secureRetrieve } from "./rag.ts";
-import type { Document, RetrievalResult } from "./types.ts";
-
-const documentsById: Record<string, Document> = Object.fromEntries(
-  documents.map((doc) => [doc.id, doc]),
-);
+import { DOCUMENTS, type RetrievalResult } from "./types.ts";
 
 interface WalkthroughCase {
   userId: keyof typeof users;
@@ -86,7 +82,7 @@ console.log("2. Derived outputs inherit permissions from ALL their sources\n");
 
 const summary = {
   id: "S1",
-  sources: ["D2", "D4"],
+  sources: [DOCUMENTS.harborSettlement, DOCUMENTS.coastlineSettlement],
   text: "Dispute summary: both sides' settlement positions.",
 };
 

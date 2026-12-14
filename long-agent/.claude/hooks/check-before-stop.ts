@@ -9,6 +9,7 @@
 import { statSync } from "node:fs";
 import { spawnSync } from "node:child_process";
 import { join } from "node:path";
+import { HOOK_EXIT } from "./hook-exit.ts";
 import { readStdinJson } from "./stdin.ts";
 
 interface HookInput {
@@ -20,14 +21,14 @@ const stopHookActive =
   typeof input === "object" &&
   input !== null &&
   (input as HookInput).stop_hook_active === true;
-if (stopHookActive) process.exit(0);
+if (stopHookActive) process.exit(HOOK_EXIT.allow);
 
 const projectDir = process.env.CLAUDE_PROJECT_DIR;
 if (!projectDir) {
   console.error(
     "CLAUDE_PROJECT_DIR is not set, so the stop hook cannot find the project.",
   );
-  process.exit(2);
+  process.exit(HOOK_EXIT.block);
 }
 
 const problems: string[] = [];
@@ -60,7 +61,7 @@ if (sessionStart > 0) {
 
 if (problems.length > 0) {
   console.error(`Not done yet:\n- ${problems.join("\n- ")}`);
-  process.exit(2);
+  process.exit(HOOK_EXIT.block);
 }
 
-process.exit(0);
+process.exit(HOOK_EXIT.allow);

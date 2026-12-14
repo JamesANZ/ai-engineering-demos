@@ -7,6 +7,7 @@
     "typecheck": "tsc --noEmit",
     "demos": "bash scripts/run-demos.sh",
     "jury": "bash scripts/run-demos.sh jury",
+    "jury:live": "node --experimental-strip-types --disable-warning=ExperimentalWarning llm-jury/jury.ts llm-jury/example.json",
     "chunker": "bash scripts/run-demos.sh chunker",
     "embed": "bash scripts/run-demos.sh embed",
     "secure-rag": "bash scripts/run-demos.sh secure-rag",

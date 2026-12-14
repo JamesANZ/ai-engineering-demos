@@ -10,9 +10,10 @@ A minimal LLM-as-a-judge jury in TypeScript. It is inspired by BT-sigma (arXiv 2
 
 ```bash
 node --experimental-strip-types jury.ts example.json --mock
-export ANTHROPIC_API_KEY=... OPENAI_API_KEY=... GEMINI_API_KEY=...
 node --experimental-strip-types jury.ts example.json --out results.json
 ```
+
+The live command reads `ANTHROPIC_API_KEY`, `OPENAI_API_KEY`, and `GEMINI_API_KEY` from the repo root `.env`. From the repo root, `npm run jury:live` is the same run without writing `results.json`.
 
 Optional env:
 

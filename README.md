@@ -60,7 +60,9 @@ npm install
 npm run demos
 ```
 
-`npm run demos` runs every folder below except the overnight Claude loop, and prints which command is running and what you should see. One folder at a time: `npm run jury`, `npm run chunker`, `npm run embed`, `npm run secure-rag`, `npm run spec-gate`, `npm run sandbox`, `npm run long-agent`. `npm run typecheck` checks the types.
+`npm run demos` runs every folder below except the overnight Claude loop, and prints which command is running and what you should see. That tour stays offline. One folder at a time: `npm run jury`, `npm run chunker`, `npm run embed`, `npm run secure-rag`, `npm run spec-gate`, `npm run sandbox`, `npm run long-agent`. `npm run typecheck` checks the types.
+
+Keys live in `.env` at the repo root. That file is not committed. A direct run of a demo reads it. `npm run jury:live` asks the real judges. With `OPENAI_API_KEY` in `.env`, `md-chunker` uses OpenAI embeddings instead of the toy ones. With `ANTHROPIC_API_KEY` in `.env`, `spec-gate` asks Claude to review the spec.
 
 Only `hf-embed` needs its own `npm install`, because the model download is large. The sandbox demo also needs `bubblewrap`, `socat`, and `ripgrep` on Linux (`apt-get install bubblewrap socat ripgrep` on Debian or Ubuntu). On macOS the same runtime uses Seatbelt, which is already on the machine. Commands in the table are run from inside that folder. You can also run a file directly:
 

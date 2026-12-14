@@ -12,6 +12,7 @@
  * Averaging those two probabilities cancels a judge who simply prefers the first box.
  * The Bradley-Terry fit then gives reliable judges more say. See btsigma.ts.
  */
+import "../load-env.ts";
 import { readFileSync, writeFileSync } from "node:fs";
 import { parseArgs } from "node:util";
 import { z } from "zod";

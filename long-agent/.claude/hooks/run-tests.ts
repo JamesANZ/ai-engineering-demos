@@ -5,6 +5,7 @@
  *      back to the agent. Claude Code treats exit 2 as "the tool failed, here is why".
  */
 import { spawnSync } from "node:child_process";
+import { HOOK_EXIT } from "./hook-exit.ts";
 import { readStdinJson } from "./stdin.ts";
 
 interface HookInput {
@@ -21,7 +22,7 @@ const file = fileFrom(readStdinJson());
 
 // Markdown plans and notes are edited often. Only code edits are worth a test run.
 if (!/[\\/](src|test)[\\/].*\.(ts|js|mts|cts)$/.test(file)) {
-  process.exit(0);
+  process.exit(HOOK_EXIT.allow);
 }
 
 const projectDir = process.env.CLAUDE_PROJECT_DIR;
@@ -29,7 +30,7 @@ if (!projectDir) {
   console.error(
     "CLAUDE_PROJECT_DIR is not set, so the test hook cannot find the project.",
   );
-  process.exit(2);
+  process.exit(HOOK_EXIT.block);
 }
 
 const result = spawnSync("npm", ["test", "--silent"], {
@@ -41,7 +42,7 @@ const result = spawnSync("npm", ["test", "--silent"], {
 if (result.status !== 0) {
   const output = `${result.stdout ?? ""}${result.stderr ?? ""}`.slice(-2000);
   console.error(`Tests failing after editing ${file}:\n${output}`);
-  process.exit(2);
+  process.exit(HOOK_EXIT.block);
 }
 
-process.exit(0);
+process.exit(HOOK_EXIT.allow);

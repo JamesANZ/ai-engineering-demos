@@ -5,42 +5,50 @@
  *      Each team is walled off from the other's matter. Settlement numbers sit at clearance 2.
  *      The firm guide is public. A real system would sync this metadata from the document store.
  */
-import type { Document, User } from "./types.ts";
+import {
+  CLEARANCE,
+  DOCUMENTS,
+  MATTERS,
+  ROLES,
+  type Document,
+  type DocumentId,
+  type User,
+} from "./types.ts";
 
 export const documents: Document[] = [
   {
-    id: "D1",
-    matter: "M-100",
+    id: DOCUMENTS.harborLease,
+    matter: MATTERS.harbor,
     client: "Harbor Foods",
-    clearance: 1,
+    clearance: CLEARANCE.ordinary,
     text: "Harbor Foods lease: the tenant must keep the premises in good repair, except fair wear and tear.",
   },
   {
-    id: "D2",
-    matter: "M-100",
+    id: DOCUMENTS.harborSettlement,
+    matter: MATTERS.harbor,
     client: "Harbor Foods",
-    clearance: 2,
+    clearance: CLEARANCE.restricted,
     text: "Harbor Foods settlement strategy: client will accept up to 250000 to settle the repair dispute.",
   },
   {
-    id: "D3",
-    matter: "M-200",
+    id: DOCUMENTS.coastlineLease,
+    matter: MATTERS.coastline,
     client: "Coastline Retail",
-    clearance: 1,
+    clearance: CLEARANCE.ordinary,
     text: "Coastline Retail lease: the landlord is responsible for structural repairs including the roof.",
   },
   {
-    id: "D4",
-    matter: "M-200",
+    id: DOCUMENTS.coastlineSettlement,
+    matter: MATTERS.coastline,
     client: "Coastline Retail",
-    clearance: 2,
+    clearance: CLEARANCE.restricted,
     text: "Coastline Retail is suing Harbor Foods over the shared roof repair; target settlement 300000.",
   },
   {
-    id: "D5",
-    matter: "public",
+    id: DOCUMENTS.firmGuide,
+    matter: MATTERS.public,
     client: null,
-    clearance: 0,
+    clearance: CLEARANCE.public,
     text: "Firm guide: in a commercial lease, roof repairs are usually the landlord's responsibility unless the lease says otherwise.",
   },
 ];
@@ -48,30 +56,49 @@ export const documents: Document[] = [
 export const users: Record<string, User> = {
   priya: {
     name: "Priya (partner, Harbor team)",
-    role: "partner",
-    matters: ["M-100"],
-    clearance: 2,
-    walls: ["M-200"],
+    role: ROLES.partner,
+    matters: [MATTERS.harbor],
+    clearance: CLEARANCE.restricted,
+    walls: [MATTERS.coastline],
   },
   tom: {
     name: "Tom (junior, Harbor team)",
-    role: "associate",
-    matters: ["M-100"],
-    clearance: 1,
-    walls: ["M-200"],
+    role: ROLES.associate,
+    matters: [MATTERS.harbor],
+    clearance: CLEARANCE.ordinary,
+    walls: [MATTERS.coastline],
   },
   lena: {
     name: "Lena (partner, Coastline team)",
-    role: "partner",
-    matters: ["M-200"],
-    clearance: 2,
-    walls: ["M-100"],
+    role: ROLES.partner,
+    matters: [MATTERS.coastline],
+    clearance: CLEARANCE.restricted,
+    walls: [MATTERS.harbor],
   },
   intern: {
     name: "Intern (no matters)",
-    role: "intern",
+    role: ROLES.intern,
     matters: [],
-    clearance: 0,
+    clearance: CLEARANCE.public,
     walls: [],
   },
 };
+
+/**
+ * @notice Every sample document, keyed by id.
+ * @dev Building this from {@link DOCUMENTS} means a missing or repeated id fails at startup,
+ *      not later as a silent hole in a summary's permission check.
+ */
+export const documentsById: Record<DocumentId, Document> = (() => {
+  const byId = new Map(documents.map((doc) => [doc.id, doc]));
+  if (byId.size !== documents.length) {
+    throw new Error("Two sample documents share an id.");
+  }
+  const record = {} as Record<DocumentId, Document>;
+  for (const id of Object.values(DOCUMENTS)) {
+    const doc = byId.get(id);
+    if (!doc) throw new Error(`Sample firm is missing document ${id}.`);
+    record[id] = doc;
+  }
+  return record;
+})();

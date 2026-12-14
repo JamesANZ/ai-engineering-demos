@@ -5,6 +5,7 @@
  *      with one line instead.
  */
 import { readFileSync } from "node:fs";
+import { HOOK_EXIT } from "./hook-exit.ts";
 
 export function readStdinJson(): unknown {
   const raw = readFileSync(0, "utf8");
@@ -13,6 +14,6 @@ export function readStdinJson(): unknown {
     return JSON.parse(raw) as unknown;
   } catch {
     console.error("Hook expected JSON on stdin.");
-    process.exit(2);
+    process.exit(HOOK_EXIT.block);
   }
 }

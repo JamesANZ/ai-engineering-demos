@@ -9,7 +9,7 @@ Think of it as a bouncer with three jobs:
 1. **Schema check: "Is the form filled in?"**
    Every spec must have a goal, context, inputs, constraints, out-of-scope items, and at least two acceptance criteria. If anything is missing, the spec is rejected outright.
 2. **Reviewer check: "Is it filled in _well_?"**
-   A form can be complete and still useless ("summary is good"). The reviewer reads the spec and sends it back with questions when wording is vague, criteria can't be checked, or inputs don't say where they live. Offline it uses simple word rules. With an `ANTHROPIC_API_KEY` set, Claude does the review against a rubric, which is LLM-as-a-judge pointed at the _input_ instead of the output.
+   A form can be complete and still useless ("summary is good"). The reviewer reads the spec and sends it back with questions when wording is vague, criteria can't be checked, or inputs don't say where they live. Offline it uses simple word rules. An `ANTHROPIC_API_KEY` in the repo root `.env` asks Claude to do that review against a rubric, which is LLM-as-a-judge pointed at the _input_ instead of the output. `npm run spec-gate` skips `.env`, so the word rules still run.
 3. **Feedback loop: "Did good specs actually lead to good runs?"**
    After an agent runs, you record `success` or `rework`. `stats` shows the most common spec problems (what to train people on) and which approved specs still needed rework (a sign the rubric is missing something).
 

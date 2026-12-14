@@ -1,6 +1,7 @@
 node_modules/
 .idea/
 *.tsbuildinfo
+.env
 
 # Generated when you run the demos
 **/audit-log.jsonl
@@ -9,3 +10,6 @@ md-chunker/index.json
 llm-jury/results.json
 mini-sandbox/workspace/*
 !mini-sandbox/workspace/.gitkeep
+
+# Spoken tour, left locally and not part of the project
+ai-engineering-notes-explainer.mp3
